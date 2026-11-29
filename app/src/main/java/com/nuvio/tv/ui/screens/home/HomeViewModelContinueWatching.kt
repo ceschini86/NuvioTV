@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.domain.model.isJiuJitsuContentId
 import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.viewModelScope
@@ -291,7 +292,12 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                 watchProgressRepository.observeNextUpSeeds(),
                 watchProgressRepository.observeRemoteProgressLoaded()
             ) { items, nextUpSeeds, hasLoaded ->
-                ProgressSnapshot(items, nextUpSeeds, hasLoaded)
+                // Fork: the Jiu Jitsu volumes stay out of Continue Watching (their progress is kept).
+                ProgressSnapshot(
+                    items.filterNot { isJiuJitsuContentId(it.contentId) },
+                    nextUpSeeds.filterNot { isJiuJitsuContentId(it.contentId) },
+                    hasLoaded
+                )
             },
             combine(
                 traktSettingsDataStore.continueWatchingDaysCap,

@@ -1157,8 +1157,10 @@ internal fun HomeViewModel.mergeRefreshedCatalogRow(
         // the whole row; the others cut it at a fixed length, where the focused card can be
         // pushed past the cut and no key brings back a card that has left the list.
         if (!requestedByUser && rowHasFocus && _uiState.value.homeLayout != HomeLayout.MODERN) {
+            deferredFocusedRowRefreshes[key] = fresh // fork: applied when focus leaves the row
             return true
         }
+        deferredFocusedRowRefreshes.remove(key)
         val shiftedSkip = if (current.supportsSkip && current.nextSkip > 0) {
             current.nextSkip + added.size
         } else {
@@ -1175,7 +1177,32 @@ internal fun HomeViewModel.mergeRefreshedCatalogRow(
 
     // The row was restructured. Rebuilding it drops the cards under the focus ring, so leave the
     // focused row alone and pick it up once focus has moved on.
-    return rowHasFocus && !requestedByUser
+    // Fork: nothing used to pick it up, so the row kept its old items until the app restarted.
+    if (rowHasFocus && !requestedByUser) {
+        deferredFocusedRowRefreshes[key] = fresh
+        return true
+    }
+    deferredFocusedRowRefreshes.remove(key)
+    return false
+}
+
+/**
+ * Fork: focus moved to [focusedRowKey]. Applies the refreshes [mergeRefreshedCatalogRow] held back
+ * while their row had focus.
+ */
+internal fun HomeViewModel.applyDeferredFocusedRowRefreshes(focusedRowKey: String?) {
+    if (deferredFocusedRowRefreshes.isEmpty()) return
+    var changed = false
+    deferredFocusedRowRefreshes.entries.toList().forEach { (key, fresh) ->
+        if (fresh.stableKey() == focusedRowKey) return@forEach
+        deferredFocusedRowRefreshes.remove(key, fresh)
+        if (!mergeRefreshedCatalogRow(key, fresh)) {
+            replaceCatalogRow(key, fresh)
+            onCatalogRowItemsChanged(key)
+        }
+        changed = true
+    }
+    if (changed) scheduleUpdateCatalogRows()
 }
 
 
