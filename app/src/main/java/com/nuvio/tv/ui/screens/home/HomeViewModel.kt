@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.domain.model.isJiuJitsuContentId
 import android.util.Log
 import android.content.Context
 import android.os.SystemClock
@@ -108,7 +109,7 @@ class HomeViewModel @Inject constructor(
         private const val MAX_CATALOG_LOAD_CONCURRENCY = 3
 
         /** How long a home catalog is left alone before a return to Home re-requests it. */
-        private const val HOME_CATALOG_REFRESH_TTL_MS = 15L * 60L * 1000L
+        private const val HOME_CATALOG_REFRESH_TTL_MS = 60L * 1000L // fork: was 15 minutes
         internal const val EXTERNAL_META_PREFETCH_FOCUS_DEBOUNCE_MS = 220L
         internal const val EXTERNAL_META_PREFETCH_ADJACENT_DEBOUNCE_MS = 120L
         private const val MAX_ENRICHMENT_CACHE_SIZE = 64
@@ -764,7 +765,7 @@ class HomeViewModel @Inject constructor(
             // Render cached items immediately — don't wait for Trakt/allProgress.
             // The pipeline will replace these with live data once it completes.
             val inProgressItems = cachedInProgress
-                .filter { !watchProgressRepository.isDroppedShow(it.contentId) }
+                .filter { !watchProgressRepository.isDroppedShow(it.contentId) && !isJiuJitsuContentId(it.contentId) }
                 .map { cached ->
                     ContinueWatchingItem.InProgress(
                         progress = com.nuvio.tv.domain.model.WatchProgress(
@@ -791,7 +792,7 @@ class HomeViewModel @Inject constructor(
                     )
                 }
             val nextUpItems = cachedNextUp
-                .filter { !watchProgressRepository.isDroppedShow(it.contentId) }
+                .filter { !watchProgressRepository.isDroppedShow(it.contentId) && !isJiuJitsuContentId(it.contentId) }
                 .filter { nextUpDismissKey(it.contentId, it.seedSeason, it.seedEpisode) !in dismissedNextUp }
                 .map { cached ->
                 ContinueWatchingItem.NextUp(
@@ -882,10 +883,15 @@ class HomeViewModel @Inject constructor(
     @Volatile
     internal var liveFocusedRowKey: String? = null
 
+    /** Fork: page 1 refreshes held back while their row had focus, by catalog key. */
+    internal val deferredFocusedRowRefreshes =
+        java.util.concurrent.ConcurrentHashMap<String, com.nuvio.tv.domain.model.CatalogRow>()
+
     /** Called by the Home content when the focused row changes. */
     fun setLiveFocusedRowKey(rowKey: String?) {
         liveFocusedRowKey = rowKey
         onFocusedRowChangedForMdbBatch(rowKey)
+        applyDeferredFocusedRowRefreshes(rowKey) // fork
     }
 
     /**

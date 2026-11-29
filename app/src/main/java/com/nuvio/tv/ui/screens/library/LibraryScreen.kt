@@ -405,17 +405,10 @@ fun LibraryScreen(
                     }
                 } else if (viewMode == LibraryViewMode.JiuJitsu) { // fork: reload after `vt addon publish`
                     {
-                        Button(
-                            onClick = { jiuJitsuViewModel.load(force = true) },
-                            enabled = jiuJitsuState !is JiuJitsuState.Loading,
-                            colors = ButtonDefaults.colors(
-                                containerColor = NuvioTheme.colors.BackgroundCard,
-                                contentColor = NuvioTheme.colors.TextPrimary
-                            )
-                        ) {
-                            Text(stringResource(R.string.library_syncing_btn).takeIf { jiuJitsuState is JiuJitsuState.Loading }
-                                ?: stringResource(R.string.cloud_library_refresh))
-                        }
+                        JiuJitsuRefreshButton(
+                            loading = jiuJitsuState is JiuJitsuState.Loading,
+                            onClick = { jiuJitsuViewModel.load(force = true) }
+                        )
                     }
                 } else {
                     null

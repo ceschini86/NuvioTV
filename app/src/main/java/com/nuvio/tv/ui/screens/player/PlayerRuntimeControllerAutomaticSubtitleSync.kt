@@ -9,6 +9,7 @@ import com.nuvio.tv.ui.screens.player.audiosync.AudioSyncFallback
 import com.nuvio.tv.ui.screens.player.audiosync.AudioSyncSettings
 import com.nuvio.tv.ui.screens.player.audiosync.AudioSyncTaps
 import com.nuvio.tv.domain.model.Subtitle
+import com.nuvio.tv.domain.model.isJiuJitsuContentId
 import com.nuvio.tv.ui.screens.player.autosync.AutoSyncAnalysisOutcome
 import com.nuvio.tv.ui.screens.player.autosync.AutoSyncCandidateScope
 import com.nuvio.tv.ui.screens.player.autosync.AutoSyncExtractorsFactory
@@ -46,7 +47,7 @@ internal fun PlayerRuntimeController.autoSyncExtractorsFactory(
     headers: Map<String, String>,
 ): ExtractorsFactory {
     AutoSyncPreferences.ensureLoaded(context)
-    if (!AutoSyncPreferences.isEnabled(context)) return delegate
+    if (!autoSyncAllowed()) return delegate
     AudioSyncFallback.initialize(context)
     val audioDelegate = if (AudioSyncSettings.fallbackEnabled.value) {
         AudioSyncTaps.wrapExtractors(delegate, url)
@@ -67,9 +68,16 @@ internal fun PlayerRuntimeController.prefetchAutoSyncIndex(
     headers: Map<String, String>,
 ) {
     AutoSyncPreferences.ensureLoaded(context)
-    if (!AutoSyncPreferences.isEnabled(context)) return
+    if (!autoSyncAllowed()) return
     EmbeddedSubtitleTimelineLoader.prefetch(scope, url, headers)
 }
+
+/**
+ * Fork: AutoSync is on and the video is not a Jiu Jitsu volume. The video-translation addon makes
+ * those subtitles from the video itself, so they are already in sync.
+ */
+private fun PlayerRuntimeController.autoSyncAllowed(): Boolean =
+    AutoSyncPreferences.isEnabled(context) && !isJiuJitsuContentId(contentId)
 
 /** The user picked [subtitle]: check only that subtitle, never swap in another one. */
 internal fun PlayerRuntimeController.runSelectedAutomaticSubtitleSync(subtitle: Subtitle) =
@@ -86,7 +94,7 @@ internal fun PlayerRuntimeController.maybeRunAutomaticSubtitleSync(
     candidateScope: AutoSyncCandidateScope = AutoSyncCandidateScope.STARTUP_SEARCH,
 ) {
     AutoSyncPreferences.ensureLoaded(context)
-    if (!AutoSyncPreferences.isEnabled(context)) return
+    if (!autoSyncAllowed()) return
     if (selectedSubtitle.lang.isBlank()) return
     if (!currentStreamUrl.startsWith("http://", ignoreCase = true) &&
         !currentStreamUrl.startsWith("https://", ignoreCase = true)

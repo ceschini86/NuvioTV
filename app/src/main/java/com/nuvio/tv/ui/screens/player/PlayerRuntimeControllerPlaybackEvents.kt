@@ -1468,8 +1468,10 @@ fun PlayerRuntimeController.onEvent(
                 toggleOwnPlayback()
                 return
             }
+            var resumed = false // fork: playback resumed, so the controls get out of the way
             if (isUsingMpvEngine()) {
                 val playing = isPlaybackCurrentlyPlaying()
+                resumed = !playing
                 if (playing) {
                     userPausedManually = true
                     setPlaybackPaused(true)
@@ -1499,11 +1501,16 @@ fun PlayerRuntimeController.onEvent(
                         userPausedManually = false
                         cancelPauseOverlay()
                         player.play()
+                        resumed = true
                     }
                     publishPartyPlayback(paused = !player.playWhenReady)
                 }
             }
-            if (showPlaybackControls) showControlsTemporarily()
+            if (resumed) {
+                hideControls()
+            } else if (showPlaybackControls) {
+                showControlsTemporarily()
+            }
         }
         PlayerEvent.OnSeekForward -> {
             if (_playbackTimeline.value.isLive) return

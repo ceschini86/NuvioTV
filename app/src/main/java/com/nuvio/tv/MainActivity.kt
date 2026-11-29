@@ -51,7 +51,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -1148,15 +1147,6 @@ open class MainActivity : ComponentActivity() {
                                     icon = Icons.Default.Home
                                 )
                             )
-                            if (hasChannelCatalogs) { // fork
-                                add(
-                                    DrawerItem(
-                                        route = Screen.Channels.route,
-                                        label = strNavChannels,
-                                        icon = Icons.Default.LiveTv
-                                    )
-                                )
-                            }
                             if (discoverLocation == DiscoverLocation.IN_SIDEBAR) {
                                 add(
                                     DrawerItem(
@@ -1173,6 +1163,15 @@ open class MainActivity : ComponentActivity() {
                                     iconRes = R.raw.sidebar_search
                                 )
                             )
+                            if (hasChannelCatalogs) { // fork: right below Search
+                                add(
+                                    DrawerItem(
+                                        route = Screen.Channels.route,
+                                        label = strNavChannels,
+                                        iconRes = R.raw.sidebar_channels
+                                    )
+                                )
+                            }
                             add(
                                 DrawerItem(
                                     route = Screen.Library.route,

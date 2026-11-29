@@ -984,6 +984,9 @@
     <string name="sub_ai_model_preferred_desc">Tried first among enabled providers</string>
     <string name="sub_ai_translating">Translating…</string>
     <string name="autosync_label_syncing">Syncing…</string>
+    <string name="autosync_chip_syncing">Syncing subtitles…</string>
+    <string name="autosync_chip_synced">Subtitles synced</string>
+    <string name="autosync_chip_failed">Subtitle sync failed</string>
     <string name="autosync_label_failed">Sync failed</string>
     <string name="autosync_info_status">AutoSync: %1$s</string>
     <string name="autosync_label_embedded">Embedded subtitles</string>
