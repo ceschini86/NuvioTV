@@ -4,7 +4,15 @@ package com.nuvio.tv.ui.screens.library
 // (one series per collection, the volumes as episodes) so the collections open from the Library
 // without going through the home rows.
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -12,6 +20,12 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SportsMartialArts
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.draw.rotate
+import androidx.tv.material3.Button
+import androidx.tv.material3.ButtonDefaults
+import androidx.tv.material3.Icon
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -31,6 +45,7 @@ import com.nuvio.tv.ui.components.EmptyScreenState
 import com.nuvio.tv.ui.components.GridContentCard
 import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.PosterCardStyle
+import com.nuvio.tv.ui.theme.NuvioTheme
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -150,5 +165,38 @@ internal fun LazyGridScope.libraryJiuJitsuContent(
                 )
             }
         }
+    }
+}
+
+/**
+ * The round refresh button beside the Library tabs. The arrow spins while the catalog reloads.
+ * The button stays enabled so the TV focus does not jump away; a click during the reload does nothing.
+ */
+@Composable
+internal fun JiuJitsuRefreshButton(loading: Boolean, onClick: () -> Unit) {
+    val rotation = if (loading) {
+        rememberInfiniteTransition(label = "jiuJitsuRefresh").animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(durationMillis = 900, easing = LinearEasing)),
+            label = "jiuJitsuRefreshRotation"
+        ).value
+    } else {
+        0f
+    }
+    Button(
+        onClick = { if (!loading) onClick() },
+        shape = ButtonDefaults.shape(CircleShape),
+        contentPadding = PaddingValues(10.dp),
+        colors = ButtonDefaults.colors(
+            containerColor = NuvioTheme.colors.BackgroundCard,
+            contentColor = NuvioTheme.colors.TextPrimary
+        )
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Refresh,
+            contentDescription = stringResource(R.string.cloud_library_refresh),
+            modifier = Modifier.size(22.dp).rotate(rotation)
+        )
     }
 }
