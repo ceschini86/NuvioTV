@@ -1742,18 +1742,26 @@ fun PlayerScreen(
             StreamSourceIndicator(text = uiState.streamSourceIndicatorText)
         }
 
-        // Fork: Chip Traduzindo — the visible cue is still in the source language.
-        AnimatedVisibility(
-            visible = uiState.isAiSubtitleTranslating && uiState.aiSubtitleTranslationActive && uiState.error == null,
-            enter = fadeIn(animationSpec = tween(NuvioMotion.tokens.durations.fast)),
-            exit = fadeOut(animationSpec = tween(NuvioMotion.tokens.durations.fast)),
+        // Fork: top-left chips. "Syncing subtitles" (AutoSyncRunningIndicator.kt), then "Translating":
+        // the visible cue is still in the source language.
+        Column(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(start = 24.dp, top = 48.dp)
                 .zIndex(2.2f)
-                .then(playerControlsDim)
+                .then(playerControlsDim),
+            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
         ) {
-            StreamSourceIndicator(text = stringResource(R.string.sub_ai_translating))
+            if (uiState.error == null) {
+                SubtitleSyncChip(selectedAddonUrl = uiState.selectedAddonSubtitle?.url)
+            }
+            AnimatedVisibility(
+                visible = uiState.isAiSubtitleTranslating && uiState.aiSubtitleTranslationActive && uiState.error == null,
+                enter = fadeIn(animationSpec = tween(NuvioMotion.tokens.durations.fast)),
+                exit = fadeOut(animationSpec = tween(NuvioMotion.tokens.durations.fast))
+            ) {
+                StreamSourceIndicator(text = stringResource(R.string.sub_ai_translating))
+            }
         }
 
         partyState.party?.let { party ->
@@ -3101,11 +3109,12 @@ private fun PlayerControlsOverlay(
                         )
                     }
 
-                    if (uiState.chapters.isNotEmpty() && !isLivePlayback) {
+                    if (hasEpisodeContext) {
                         ControlButton(
-                            icon = Icons.AutoMirrored.Filled.Toc,
-                            contentDescription = stringResource(R.string.player_chapters),
-                            onClick = onShowChaptersPanel,
+                            icon = Icons.AutoMirrored.Filled.List,
+                            iconPainter = customEpisodesPainter,
+                            contentDescription = stringResource(R.string.cd_episodes),
+                            onClick = onShowEpisodesPanel,
                             upFocusRequester = progressUpTarget,
                             onDownKey = onHideControls,
                             onFocused = onResetHideTimer
@@ -3134,30 +3143,6 @@ private fun PlayerControlsOverlay(
                         onFocused = onResetHideTimer
                     )
 
-                    if (hasEpisodeContext) {
-                        ControlButton(
-                            icon = Icons.AutoMirrored.Filled.List,
-                            iconPainter = customEpisodesPainter,
-                            contentDescription = stringResource(R.string.cd_episodes),
-                            onClick = onShowEpisodesPanel,
-                            upFocusRequester = progressUpTarget,
-                            onDownKey = onHideControls,
-                            onFocused = onResetHideTimer
-                        )
-                    }
-
-                    if (onShowPartyPanel != null) {
-                        ControlButton(
-                            icon = Icons.Rounded.Groups,
-                            contentDescription = stringResource(R.string.party_title),
-                            onClick = onShowPartyPanel,
-                            upFocusRequester = progressUpTarget,
-                            onDownKey = onHideControls,
-                            onFocused = onResetHideTimer,
-                            contentColor = if (partyActive) NuvioTheme.colors.Secondary else Color.White
-                        )
-                    }
-
                     AnimatedVisibility(
                         visible = uiState.showMoreDialog,
                         enter = slideInHorizontally(
@@ -3173,6 +3158,27 @@ private fun PlayerControlsOverlay(
                             horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            if (uiState.chapters.isNotEmpty() && !isLivePlayback) {
+                                ControlButton(
+                                    icon = Icons.AutoMirrored.Filled.Toc,
+                                    contentDescription = stringResource(R.string.player_chapters),
+                                    onClick = onShowChaptersPanel,
+                                    upFocusRequester = progressUpTarget,
+                                    onDownKey = onHideControls,
+                                    onFocused = onResetHideTimer
+                                )
+                            }
+                            if (onShowPartyPanel != null) {
+                                ControlButton(
+                                    icon = Icons.Rounded.Groups,
+                                    contentDescription = stringResource(R.string.party_title),
+                                    onClick = onShowPartyPanel,
+                                    upFocusRequester = progressUpTarget,
+                                    onDownKey = onHideControls,
+                                    onFocused = onResetHideTimer,
+                                    contentColor = if (partyActive) NuvioTheme.colors.Secondary else Color.White
+                                )
+                            }
                             ControlButton(
                                 icon = Icons.Default.Speed,
                                 contentDescription = stringResource(R.string.cd_playback_speed),

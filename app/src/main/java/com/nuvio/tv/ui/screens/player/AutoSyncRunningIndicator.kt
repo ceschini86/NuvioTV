@@ -1,5 +1,8 @@
 package com.nuvio.tv.ui.screens.player
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -11,16 +14,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -40,6 +49,7 @@ import com.nuvio.tv.ui.screens.player.autosync.AutoSyncSyncedSubtitle
 import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -386,30 +396,128 @@ internal fun AutoSyncStatusBadge(
     Box {
         content()
         if (state != null) {
-            val pulse = if (state == AutoSyncDotState.RUNNING || state == AutoSyncDotState.AUDIO_RUNNING) {
-                val transition = rememberInfiniteTransition(label = "autoSyncDot")
-                val alpha by transition.animateFloat(
-                    initialValue = 0.35f,
-                    targetValue = 1f,
-                    animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
-                    label = "autoSyncDotAlpha",
-                )
-                alpha
-            } else {
-                1f
-            }
-            val label = stringResource(autoSyncStateLabel(state))
-            Box(
+            AutoSyncDot(
+                state = state,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .zIndex(1f) // the focused IconButton draws above its siblings; keep the dot on top
                     .padding(top = 4.dp, end = 4.dp)
-                    .size(10.dp)
-                    .graphicsLayer { alpha = pulse }
-                    .background(Color.Black.copy(alpha = 0.6f), CircleShape)
-                    .padding(1.5.dp)
-                    .background(autoSyncDotColor(state), CircleShape)
-                    .semantics { contentDescription = label }
+            )
+        }
+    }
+}
+
+/** The status dot: pulsing white while syncing, then the color of the outcome. */
+@Composable
+private fun AutoSyncDot(state: AutoSyncDotState, modifier: Modifier = Modifier) {
+    val pulse = if (state == AutoSyncDotState.RUNNING || state == AutoSyncDotState.AUDIO_RUNNING) {
+        val transition = rememberInfiniteTransition(label = "autoSyncDot")
+        val alpha by transition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+            label = "autoSyncDotAlpha",
+        )
+        alpha
+    } else {
+        1f
+    }
+    val label = stringResource(autoSyncStateLabel(state))
+    Box(
+        modifier = modifier
+            .size(10.dp)
+            .graphicsLayer { alpha = pulse }
+            .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+            .padding(1.5.dp)
+            .background(autoSyncDotColor(state), CircleShape)
+            .semantics { contentDescription = label }
+    )
+}
+
+private const val SubtitlesSyncedChipMs = 3_000L
+private const val SubtitleSyncFailureGraceMs = 1_500L
+
+/**
+ * Top-left chip of the player: "Syncing subtitles…" while AutoSync or the audio sync works on the
+ * selected add-on subtitle, then "Subtitles synced" or "Subtitle sync failed" for
+ * [SubtitlesSyncedChipMs]. It draws the subtitle button's icon and dot.
+ */
+@Composable
+internal fun SubtitleSyncChip(selectedAddonUrl: String?, modifier: Modifier = Modifier) {
+    val runStatus by AutoSyncRunningSubtitle.status.collectAsState()
+    val syncedUrl = AutoSyncSyncedSubtitle.status.collectAsState().value.syncedUrl()
+    val audio = collectAudioSyncTakeoverState(selectedAddonUrl)
+    val state = autoSyncDotState(selectedAddonUrl, runStatus, syncedUrl, audio = audio)
+    val syncing = state == AutoSyncDotState.RUNNING || state == AutoSyncDotState.AUDIO_RUNNING
+    val synced = state == AutoSyncDotState.SYNCED || state == AutoSyncDotState.AUDIO_SYNCED
+    // AutoSync failing while the audio sync takes over is not the end: the chip keeps waiting.
+    val failed = state == AutoSyncDotState.AUDIO_FAILED ||
+        ((state == AutoSyncDotState.FAILED || state == AutoSyncDotState.NO_FIT) && audio == null)
+
+    // The outcome shows only right after a sync this chip saw, not for a subtitle checked earlier.
+    var sawSyncing by remember(selectedAddonUrl) { mutableStateOf(false) }
+    var outcome by remember(selectedAddonUrl) { mutableStateOf<AutoSyncDotState?>(null) }
+    LaunchedEffect(selectedAddonUrl, syncing, synced, failed) {
+        when {
+            syncing -> {
+                sawSyncing = true
+                outcome = null
+            }
+            (synced || failed) && sawSyncing -> {
+                // The audio sync can take over right after AutoSync fails; that restarts this effect.
+                if (failed) delay(SubtitleSyncFailureGraceMs)
+                sawSyncing = false
+                outcome = if (synced) AutoSyncDotState.SYNCED else AutoSyncDotState.FAILED
+                delay(SubtitlesSyncedChipMs)
+                outcome = null
+            }
+            !synced && !failed -> outcome = null
+        }
+    }
+
+    // The last shown state, so the fade-out keeps its text and dot.
+    val shown = if (syncing) AutoSyncDotState.RUNNING else outcome
+    var lastShown by remember { mutableStateOf(AutoSyncDotState.RUNNING) }
+    LaunchedEffect(shown) { if (shown != null) lastShown = shown }
+    val chipState = shown ?: lastShown
+
+    AnimatedVisibility(
+        visible = shown != null,
+        enter = fadeIn(tween(150)),
+        exit = fadeOut(tween(150)),
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier
+                .background(Color.Black.copy(alpha = 0.82f), RoundedCornerShape(20.dp))
+                .padding(horizontal = 14.dp, vertical = NuvioTheme.spacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box {
+                Icon(
+                    imageVector = Icons.Default.Subtitles,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp),
+                )
+                AutoSyncDot(
+                    state = chipState,
+                    modifier = Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp),
+                )
+            }
+            Text(
+                text = stringResource(
+                    when (chipState) {
+                        AutoSyncDotState.SYNCED -> R.string.autosync_chip_synced
+                        AutoSyncDotState.FAILED -> R.string.autosync_chip_failed
+                        else -> R.string.autosync_chip_syncing
+                    }
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                color = Color.White,
+                maxLines = 1,
             )
         }
     }
