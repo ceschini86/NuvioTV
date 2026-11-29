@@ -852,14 +852,9 @@ internal fun SubtitleSelectionOverlay(
         }
     }
 
+    // fork: Back closes the whole menu from any column, Col3 (Info, tabs, Style) included.
     fun handleOverlayBack() {
-        when (activeRail) {
-            // Col3 (Info, tabs, Style): one column back to Col2. Col1/Col2 Back always dismisses.
-            OverlayFocusRail.INFO,
-            OverlayFocusRail.TABS,
-            OverlayFocusRail.STYLE -> moveFocusBackToOptionRail()
-            else -> onDismiss()
-        }
+        onDismiss()
     }
 
     BackHandler(enabled = visible) {
