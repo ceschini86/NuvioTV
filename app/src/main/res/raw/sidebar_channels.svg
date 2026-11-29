@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- fork: filled TV with antenna for the Channels sidebar item, in the style of the other sidebar_*.svg -->
+<svg width="800px" height="800px" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M7.5 2.5L12 6.5L16.5 2.5" stroke="#1C274C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M5 6.5H19C20.6569 6.5 22 7.84315 22 9.5V18.5C22 20.1569 20.6569 21.5 19 21.5H5C3.34315 21.5 2 20.1569 2 18.5V9.5C2 7.84315 3.34315 6.5 5 6.5ZM10 10.8V17.2L15.2 14L10 10.8Z" fill="#1C274C"/>
+</svg>
