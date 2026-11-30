@@ -70,7 +70,7 @@ private const val SCRUB_HOLD_MS = 200L
 /** How long the grown bar stays after the scrub ends, so quick presses in a row do not flicker. */
 private const val SCRUB_SETTLE_MS = 280L
 
-/** Clears the largest thumb (22dp plus its 2dp ring) without clipping. */
+/** Clears the largest thumb (21dp plus its 2dp ring) without clipping. */
 private val SeekBarHeight = 30.dp
 
 @Composable
@@ -139,9 +139,9 @@ internal fun PlayerSeekBar(
     val fullScrubbing = scrubLevel == SCRUB_FULL
     val thumbSize by animateDpAsState(
         targetValue = when {
-            fullScrubbing -> 22.dp
-            lightScrubbing || isFocused -> 20.dp
-            else -> 18.dp
+            fullScrubbing -> 21.dp
+            lightScrubbing || isFocused -> 19.dp
+            else -> 17.dp
         },
         animationSpec = NuvioMotion.focusTween(),
         label = "thumbSize"

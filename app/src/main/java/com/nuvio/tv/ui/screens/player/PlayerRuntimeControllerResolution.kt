@@ -3,7 +3,7 @@ package com.nuvio.tv.ui.screens.player
 import com.nuvio.tv.domain.model.DebridStreamResolution
 import com.nuvio.tv.ui.screens.player.resolution.ResolutionOption
 import com.nuvio.tv.ui.screens.player.resolution.StreamResolutionPicker
-import com.nuvio.tv.ui.screens.player.resolution.displayLabel
+import com.nuvio.tv.ui.screens.player.resolution.badgeLabel
 import kotlinx.coroutines.flow.update
 
 // Fork: the player's resolution list. It reuses the sources panel's stream list and switch.
@@ -52,7 +52,7 @@ internal fun PlayerRuntimeController.resolutionOptions(state: PlayerUiState): Li
 internal fun PlayerRuntimeController.currentResolutionLabel(state: PlayerUiState): String? =
     StreamResolutionPicker.detect(state.currentStreamName, currentFilename, state.currentStreamDescription)
         .takeIf { it != DebridStreamResolution.UNKNOWN }
-        ?.displayLabel()
+        ?.badgeLabel()
 
 private fun PlayerRuntimeController.currentResolutionStreamIndex(state: PlayerUiState): Int =
     findCurrentStreamIndex(

@@ -94,6 +94,7 @@ data class PlayerUiState(
     val loadingIssueReportVisible: Boolean = false,
     val loadingIssueElapsedMs: Long = 0L,
     val pauseOverlayEnabled: Boolean = true,
+    val confirmPlayerExitEnabled: Boolean = true, // fork
     val osdClockEnabled: Boolean = true,
     val transparentLetterbox: Boolean = false,
     val playerStatsHudEnabled: Boolean = false,

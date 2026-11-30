@@ -94,22 +94,33 @@ internal fun subtitleBlockWidthPx(
     return (minOf(widestLine, metrics.wrapWidthPx) + metrics.innerPaddingPx * 2f) * metrics.scaleX
 }
 
-internal fun subtitleClearsTitle(
+/**
+ * One line of the controls' title block (name, episode, badges, year): its right edge, and the
+ * lift that puts a subtitle above it.
+ */
+internal data class SubtitleTitleRow(
+    val rightPx: Float,
+    val clearancePx: Float
+)
+
+/**
+ * The lift that keeps a subtitle off the controls. The progress bar spans the screen, so the
+ * subtitle always clears it. Each title-block line starts at the left edge, so the subtitle also
+ * clears every line that reaches past its left edge, and no others. A subtitle whose width is not
+ * known yet clears the whole controls block.
+ */
+internal fun subtitleControlsClearancePx(
     blockWidthPx: Float?,
     centerXPx: Float,
-    titleRightPx: Float,
-    marginPx: Float
-): Boolean {
-    if (blockWidthPx == null) return false
-    if (titleRightPx <= 0f) return true
-    return centerXPx - blockWidthPx / 2f - marginPx >= titleRightPx
-}
-
-internal fun effectiveSubtitleControlsClearancePx(
+    titleRows: Collection<SubtitleTitleRow>,
+    marginPx: Float,
     fullClearancePx: Float,
-    progressBarClearancePx: Float,
-    clearsTitle: Boolean
+    progressBarClearancePx: Float
 ): Float {
-    if (!clearsTitle || progressBarClearancePx <= 0f) return fullClearancePx
-    return minOf(fullClearancePx, progressBarClearancePx)
+    if (blockWidthPx == null || fullClearancePx <= 0f || progressBarClearancePx <= 0f) return fullClearancePx
+    val subtitleLeftPx = centerXPx - blockWidthPx / 2f - marginPx
+    val rowsClearancePx = titleRows
+        .filter { it.rightPx > subtitleLeftPx }
+        .maxOfOrNull { it.clearancePx } ?: 0f
+    return minOf(fullClearancePx, maxOf(progressBarClearancePx, rowsClearancePx))
 }
