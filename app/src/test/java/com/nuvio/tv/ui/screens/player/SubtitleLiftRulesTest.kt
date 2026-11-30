@@ -140,18 +140,49 @@ class SubtitleLiftRulesTest {
         assertEquals(1810f, subtitleBlockWidthPx("x".repeat(500), metrics) { it.length * 10f })
     }
 
+    // Name, episode and badges lines: the badges line is the widest and the lowest.
+    private val titleRows = listOf(
+        SubtitleTitleRow(rightPx = 500f, clearancePx = 260f),
+        SubtitleTitleRow(rightPx = 560f, clearancePx = 220f),
+        SubtitleTitleRow(rightPx = 1200f, clearancePx = 180f)
+    )
+
+    private fun clearance(blockWidthPx: Float?, rows: List<SubtitleTitleRow> = titleRows) =
+        subtitleControlsClearancePx(
+            blockWidthPx = blockWidthPx,
+            centerXPx = 960f,
+            titleRows = rows,
+            marginPx = 16f,
+            fullClearancePx = 270f,
+            progressBarClearancePx = 120f
+        )
+
     @Test
-    fun `subtitle clears the title only when its left edge stays right of the title`() {
-        assertTrue(subtitleClearsTitle(600f, centerXPx = 960f, titleRightPx = 600f, marginPx = 16f))
-        assertFalse(subtitleClearsTitle(800f, centerXPx = 960f, titleRightPx = 600f, marginPx = 16f))
-        assertFalse(subtitleClearsTitle(null, centerXPx = 960f, titleRightPx = 600f, marginPx = 16f))
-        assertTrue(subtitleClearsTitle(1800f, centerXPx = 960f, titleRightPx = 0f, marginPx = 16f))
+    fun `subtitle rises only above the title lines under it`() {
+        // Left edge at 960 - 600 / 2 - 16 = 644: only the badges line reaches under it.
+        assertEquals(180f, clearance(600f))
+        // Left edge at 960 - 800 / 2 - 16 = 544: the episode line reaches under it too.
+        assertEquals(220f, clearance(800f))
+        // Left edge at 960 - 1000 / 2 - 16 = 444: every line reaches under it.
+        assertEquals(260f, clearance(1000f))
     }
 
     @Test
-    fun `progress bar clearance is used only when the subtitle clears the title`() {
-        assertEquals(120f, effectiveSubtitleControlsClearancePx(260f, 120f, clearsTitle = true))
-        assertEquals(260f, effectiveSubtitleControlsClearancePx(260f, 120f, clearsTitle = false))
-        assertEquals(260f, effectiveSubtitleControlsClearancePx(260f, 0f, clearsTitle = true))
+    fun `subtitle clear of every title line rises only above the progress bar`() {
+        assertEquals(120f, clearance(600f, rows = titleRows.take(2)))
+        assertEquals(120f, clearance(1800f, rows = emptyList()))
+    }
+
+    @Test
+    fun `subtitle of unknown width clears the whole controls block`() {
+        assertEquals(270f, clearance(null))
+    }
+
+    @Test
+    fun `full clearance is used until the progress bar is measured`() {
+        assertEquals(
+            270f,
+            subtitleControlsClearancePx(600f, 960f, titleRows, 16f, fullClearancePx = 270f, progressBarClearancePx = 0f)
+        )
     }
 }

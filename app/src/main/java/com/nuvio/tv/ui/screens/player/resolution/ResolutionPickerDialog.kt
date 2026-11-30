@@ -1,12 +1,16 @@
 package com.nuvio.tv.ui.screens.player.resolution
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,11 +22,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
+import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
@@ -138,13 +145,39 @@ private fun ResolutionItem(
 internal fun DebridStreamResolution.displayLabel(): String =
     if (this == DebridStreamResolution.P2160) "4K" else label
 
-/** Fork: the resolution button's text, in the colour the control button gives its content. */
+/**
+ * Fork: the label on the player's resolution button. Every resolution in the list is progressive,
+ * so the badge drops the "p" ("1080" in place of "1080p") and fits the width of an icon.
+ */
+internal fun DebridStreamResolution.badgeLabel(): String =
+    if (this == DebridStreamResolution.P2160) "4K" else value.toString()
+
+/**
+ * Fork: the resolution button's content. The text sits in an outlined badge with the height,
+ * minimum width and stroke of the neighbouring 28dp icons. Border and text take the colour the
+ * control button gives its content, so both turn black on the white focus disc.
+ */
 @Composable
 internal fun ControlButtonLabel(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), // "1080p" fits the 48dp circle
-        maxLines = 1,
-        softWrap = false
-    )
+    Box(
+        modifier = Modifier
+            .height(20.dp)
+            .widthIn(min = 28.dp)
+            .border(2.dp, LocalContentColor.current, RoundedCornerShape(4.dp))
+            .padding(horizontal = 2.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 11.sp,
+                lineHeight = 11.sp,
+                letterSpacing = (-0.2).sp,
+                fontWeight = FontWeight.Bold,
+                platformStyle = PlatformTextStyle(includeFontPadding = false)
+            ),
+            maxLines = 1,
+            softWrap = false
+        )
+    }
 }

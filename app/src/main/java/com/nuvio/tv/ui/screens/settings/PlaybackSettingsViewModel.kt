@@ -208,6 +208,10 @@ class PlaybackSettingsViewModel @Inject constructor(
         playerSettingsDataStore.setShowPlayerLoadingStatus(enabled)
     }
 
+    suspend fun setConfirmPlayerExitEnabled(enabled: Boolean) {
+        playerSettingsDataStore.setConfirmPlayerExitEnabled(enabled)
+    }
+
     suspend fun setPauseOverlayEnabled(enabled: Boolean) {
         playerSettingsDataStore.setPauseOverlayEnabled(enabled)
     }

@@ -3661,4 +3661,7 @@
     <string name="sub_ai_rung_none">None</string>
     <string name="sub_ai_option_meta">AI translation to preferred language</string>
     <string name="sub_ai_option_badge">AI</string>
+    <string name="player_confirm_exit_toast">Press back again to exit</string>
+    <string name="playback_confirm_player_exit">Confirm before leaving</string>
+    <string name="playback_confirm_player_exit_sub">Press Back twice to leave the player.</string>
 </resources>

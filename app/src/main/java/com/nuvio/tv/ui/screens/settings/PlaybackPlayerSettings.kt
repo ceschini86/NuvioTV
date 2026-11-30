@@ -174,6 +174,12 @@ internal fun PlaybackPlayerInterfaceSection(
         enabled = internalPlayer
     )
     SettingsToggleRow(
+        title = stringResource(R.string.playback_confirm_player_exit),
+        subtitle = stringResource(R.string.playback_confirm_player_exit_sub),
+        checked = settings.confirmPlayerExitEnabled,
+        onToggle = { onUpdate { setConfirmPlayerExitEnabled(!settings.confirmPlayerExitEnabled) } }
+    )
+    SettingsToggleRow(
         title = stringResource(R.string.playback_osd_clock),
         subtitle = stringResource(R.string.playback_show_clock_sub),
         checked = settings.osdClockEnabled,

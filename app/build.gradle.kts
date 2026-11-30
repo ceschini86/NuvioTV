@@ -139,8 +139,12 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1093
-        versionName = "1.4.2"
+        versionCode = 1094
+        versionName = "1.4.3"
+
+        // Fork: launcher name. Debug builds set a literal name, because a locale's app_name in
+        // main (values-pt-rBR) would win over the debug source set's values/app_name.
+        manifestPlaceholders["appLabel"] = "@string/app_name"
 
         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
         buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")
@@ -230,6 +234,8 @@ android {
             signingConfig = signingConfigs.getByName("release")
             isDebuggable = parseBooleanProperty(providers.gradleProperty("debuggable").orNull)
             isMinifyEnabled = false
+            // Fork: test install beside the release app, with the "TESTE" icons in src/debug/res.
+            manifestPlaceholders["appLabel"] = "Nuvio Teste"
 
             buildConfigField("boolean", "IS_DEBUG_BUILD", "true")
             buildConfigField("String", "SENTRY_ENVIRONMENT", buildConfigString("debug"))

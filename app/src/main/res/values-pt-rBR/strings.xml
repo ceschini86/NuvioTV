@@ -3547,4 +3547,7 @@
     <string name="sub_ai_model_claude">Claude (Haiku 4.5)</string>
     <string name="sub_ai_auto_select">Legendas inteligentes com IA</string>
     <string name="sub_ai_auto_select_desc">Embutida no idioma preferido, depois IA a partir da embutida; senão seleção clássica. Addons só com Traduzir com IA</string>
+    <string name="player_confirm_exit_toast">Aperte novamente para sair</string>
+    <string name="playback_confirm_player_exit">Confirmar antes de sair</string>
+    <string name="playback_confirm_player_exit_sub">Aperte “voltar” duas vezes para sair do player.</string>
 </resources>

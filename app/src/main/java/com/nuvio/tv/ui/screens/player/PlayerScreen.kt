@@ -260,6 +260,15 @@ fun PlayerScreen(
     var subtitleTimingConsumeNextConfirmKeyUp by remember { mutableStateOf(false) }
     var reportCodeVisible by remember { mutableStateOf(false) }
     var exitDispatched by remember { mutableStateOf(false) }
+    // Fork: Back with nothing open asks for a second press within 2s before it leaves the player.
+    var exitBackArmed by remember { mutableStateOf(false) }
+    var exitBackToast by remember { mutableStateOf<android.widget.Toast?>(null) }
+    LaunchedEffect(exitBackArmed) {
+        if (exitBackArmed) {
+            delay(PLAYER_EXIT_CONFIRM_WINDOW_MS)
+            exitBackArmed = false
+        }
+    }
     var externalHandoffInProgress by remember { mutableStateOf(false) }
     val autoPlayEnabledForBack = playerBackTreatsSkipAsAutoPlay(
         streamAutoPlayMode = uiState.streamAutoPlayMode,
@@ -420,8 +429,17 @@ fun PlayerScreen(
             viewModel.onEvent(PlayerEvent.OnDismissStillWatchingPrompt)
         } else if (uiState.showControls) {
             viewModel.hideControls()
-        } else {
+        } else if (exitBackArmed || !uiState.confirmPlayerExitEnabled) { // fork: second Back within the window, or confirmation off
+            exitBackToast?.cancel()
             exitPlayer()
+        } else {
+            exitBackArmed = true
+            exitBackToast?.cancel()
+            exitBackToast = android.widget.Toast.makeText(
+                context,
+                context.getString(R.string.player_confirm_exit_toast),
+                android.widget.Toast.LENGTH_SHORT
+            ).also { it.show() }
         }
     }
 
@@ -1051,7 +1069,7 @@ fun PlayerScreen(
             postPlayRecommendationPlayerWidth >= 0.999f
         var subtitleControlsClearancePx by remember { mutableFloatStateOf(0f) }
         var progressBarSubtitleClearancePx by remember { mutableFloatStateOf(0f) }
-        var controlsTitleRightPx by remember { mutableFloatStateOf(0f) }
+        var controlsTitleRows by remember { mutableStateOf<List<SubtitleTitleRow>>(emptyList()) }
         var subtitleTextMetrics by remember { mutableStateOf<SubtitleTextMetrics?>(null) }
         var skipClearancePx by remember { mutableFloatStateOf(0f) }
         var postPlayClearancePx by remember { mutableFloatStateOf(0f) }
@@ -1099,7 +1117,7 @@ fun PlayerScreen(
             if (!playerControlsVisible) {
                 subtitleControlsClearancePx = 0f
                 progressBarSubtitleClearancePx = 0f
-                controlsTitleRightPx = 0f
+                controlsTitleRows = emptyList()
             }
         }
         val fallbackSubtitleLiftPx = with(LocalDensity.current) { SUBTITLE_CONTROLS_LIFT.toPx() }
@@ -1178,14 +1196,16 @@ fun PlayerScreen(
                     widestSubtitleBlockPx = maxOf(widestSubtitleBlockPx ?: 0f, width)
                 }
                 val subtitleTitleMarginPx = with(LocalDensity.current) { SUBTITLE_TITLE_MARGIN.toPx() }
-                val subtitleClearsControlsTitle = measuredSubtitleTextMetrics?.let {
-                    subtitleClearsTitle(widestSubtitleBlockPx, it.centerXPx, controlsTitleRightPx, subtitleTitleMarginPx)
-                } == true
-                val effectiveControlsClearancePx = effectiveSubtitleControlsClearancePx(
-                    fullClearancePx = subtitleControlsClearancePx,
-                    progressBarClearancePx = progressBarSubtitleClearancePx,
-                    clearsTitle = subtitleClearsControlsTitle
-                )
+                val effectiveControlsClearancePx = measuredSubtitleTextMetrics?.let {
+                    subtitleControlsClearancePx(
+                        blockWidthPx = widestSubtitleBlockPx,
+                        centerXPx = it.centerXPx,
+                        titleRows = controlsTitleRows,
+                        marginPx = subtitleTitleMarginPx,
+                        fullClearancePx = subtitleControlsClearancePx,
+                        progressBarClearancePx = progressBarSubtitleClearancePx
+                    )
+                } ?: subtitleControlsClearancePx
                 var heldControlsClearancePx by remember { mutableFloatStateOf(0f) }
                 val controlsClearanceMeasured = playerControlsVisible && subtitleControlsClearancePx > 0f
                 LaunchedEffect(controlsClearanceMeasured, effectiveControlsClearancePx) {
@@ -1635,10 +1655,10 @@ fun PlayerScreen(
                 onSubtitleClearanceChanged = {
                     if (latestPlayerControlsVisible) subtitleControlsClearancePx = it
                 },
-                onSubtitleTitleBoundsChanged = { progressBarClearance, titleRight ->
+                onSubtitleTitleBoundsChanged = { progressBarClearance, titleRows ->
                     if (latestPlayerControlsVisible) {
                         progressBarSubtitleClearancePx = progressBarClearance
-                        controlsTitleRightPx = titleRight
+                        controlsTitleRows = titleRows
                     }
                 },
                 playPauseFocusRequester = playPauseFocusRequester,
@@ -2600,16 +2620,30 @@ private data class SubtitleAppliedConfig(
 )
 
 private val SUBTITLE_CONTROLS_LIFT = 130.dp
+private const val PLAYER_EXIT_CONFIRM_WINDOW_MS = 2_000L
 private val SUBTITLE_CONTROLS_GAP = 8.dp
 private val SUBTITLE_TITLE_MARGIN = 16.dp
 private const val EXO_SUBTITLE_INNER_PADDING_RATIO = 0.125f
 
+/** Records a title-block line's right edge and the lift that puts a subtitle [gapPx] above it. */
 @Composable
-private fun Modifier.reportRightEdge(key: String, rights: MutableMap<String, Float>): Modifier {
-    DisposableEffect(key, rights) {
-        onDispose { rights.remove(key) }
+private fun Modifier.reportTitleRow(
+    key: String,
+    rows: MutableMap<String, SubtitleTitleRow>,
+    gapPx: Float
+): Modifier {
+    DisposableEffect(key, rows) {
+        onDispose { rows.remove(key) }
     }
-    return onGloballyPositioned { rights[key] = it.boundsInWindow().right }
+    return onGloballyPositioned { coordinates ->
+        val rootHeight = coordinates.findRootCoordinates().size.height
+        if (rootHeight > 0) {
+            rows[key] = SubtitleTitleRow(
+                rightPx = coordinates.boundsInWindow().right,
+                clearancePx = (rootHeight - coordinates.boundsInRoot().top + gapPx).coerceAtLeast(0f)
+            )
+        }
+    }
 }
 
 private fun Modifier.reportSubtitleClearance(gapPx: Float, onClearance: (Float) -> Unit): Modifier =
@@ -2854,22 +2888,22 @@ private fun PlayerControlsOverlay(
     skipButtonVisible: Boolean = false,
     subtitleReportingActive: Boolean = true,
     onSubtitleClearanceChanged: (Float) -> Unit = {},
-    onSubtitleTitleBoundsChanged: (Float, Float) -> Unit = { _, _ -> }
+    onSubtitleTitleBoundsChanged: (Float, List<SubtitleTitleRow>) -> Unit = { _, _ -> }
 ) {
     val density = LocalDensity.current
     val clearanceOffsetPx = with(density) { (NuvioTheme.spacing.xl - SUBTITLE_CONTROLS_GAP).toPx() }
     val subtitleGapPx = with(density) { SUBTITLE_CONTROLS_GAP.toPx() }
     val latestClearanceCallback by rememberUpdatedState(onSubtitleClearanceChanged)
     val latestTitleBoundsCallback by rememberUpdatedState(onSubtitleTitleBoundsChanged)
-    val titleRights = remember { mutableStateMapOf<String, Float>() }
+    val titleRowsByKey = remember { mutableStateMapOf<String, SubtitleTitleRow>() }
     var progressBarClearancePx by remember { mutableFloatStateOf(0f) }
-    val titleRightPx = titleRights.values.maxOrNull() ?: 0f
+    val titleRows = titleRowsByKey.values.sortedBy { it.clearancePx }
     var controlsClearancePx by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(subtitleReportingActive, controlsClearancePx) {
         if (subtitleReportingActive && controlsClearancePx > 0f) latestClearanceCallback(controlsClearancePx)
     }
-    LaunchedEffect(subtitleReportingActive, progressBarClearancePx, titleRightPx) {
-        if (subtitleReportingActive) latestTitleBoundsCallback(progressBarClearancePx, titleRightPx)
+    LaunchedEffect(subtitleReportingActive, progressBarClearancePx, titleRows) {
+        if (subtitleReportingActive) latestTitleBoundsCallback(progressBarClearancePx, titleRows)
     }
     val customPlayPainter = rememberRawSvgPainter(R.raw.ic_player_play)
     val customPausePainter = rememberRawSvgPainter(R.raw.ic_player_pause)
@@ -2948,8 +2982,10 @@ private fun PlayerControlsOverlay(
 
                     Text(
                         text = displayName,
-                        modifier = Modifier.reportRightEdge("name", titleRights),
-                        style = MaterialTheme.typography.headlineMedium,
+                        modifier = Modifier.reportTitleRow("name", titleRowsByKey, subtitleGapPx),
+                        // fork: 20sp in place of headlineMedium's 24sp, so the block is shorter and narrower
+                        // and the subtitle rises less while the controls show
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, lineHeight = 24.sp),
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -2972,8 +3008,8 @@ private fun PlayerControlsOverlay(
                         }
                         Text(
                             text = episodeInfo,
-                            modifier = Modifier.reportRightEdge("episode", titleRights),
-                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.reportTitleRow("episode", titleRowsByKey, subtitleGapPx),
+                            style = MaterialTheme.typography.titleMedium.copy(lineHeight = 20.sp), // fork: tighter line
                             color = Color.White.copy(alpha = 0.9f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -2985,14 +3021,14 @@ private fun PlayerControlsOverlay(
                             badges = playerBadges,
                             modifier = Modifier
                                 .padding(top = NuvioTheme.spacing.xs) // fork: no bottom padding, the seek bar has its own
-                                .reportRightEdge("badges", titleRights)
+                                .reportTitleRow("badges", titleRowsByKey, subtitleGapPx)
                         )
                     }
 
                     if (!uiState.releaseYear.isNullOrBlank()) {
                         Text(
                             text = uiState.releaseYear.orEmpty(),
-                            modifier = Modifier.reportRightEdge("year", titleRights),
+                            modifier = Modifier.reportTitleRow("year", titleRowsByKey, subtitleGapPx),
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.White.copy(alpha = 0.68f)
                         )
