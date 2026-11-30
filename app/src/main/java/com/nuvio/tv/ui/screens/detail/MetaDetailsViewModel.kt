@@ -2009,6 +2009,10 @@ class MetaDetailsViewModel @Inject constructor(
                     // Only use watchedEpisodes entry if it's further than progressMap
                     val progressFurthest = furthestFromProgress?.let { (it.season ?: 0) to (it.episode ?: 0) }
                     if (progressFurthest == null || s > progressFurthest.first || (s == progressFurthest.first && e > progressFurthest.second)) {
+                        // fork: the real mark time, so a later half-watched episode can still win
+                        val watchedAt = watchedItemsPreferences
+                            .getWatchedEpisodesWithTimestamps(_effectiveContentId.value)
+                            .first()[s to e] ?: 0L
                         episodePool.firstOrNull { it.season == s && it.episode == e }?.let { video ->
                             WatchProgress(
                                 contentId = _effectiveContentId.value,
@@ -2020,7 +2024,7 @@ class MetaDetailsViewModel @Inject constructor(
                                 episode = video.episode,
                                 episodeTitle = video.title,
                                 position = 1L, duration = 1L,
-                                lastWatched = System.currentTimeMillis(),
+                                lastWatched = watchedAt,
                                 progressPercent = 100f
                             )
                         }

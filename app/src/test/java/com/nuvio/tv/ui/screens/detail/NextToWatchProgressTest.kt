@@ -37,6 +37,38 @@ class NextToWatchProgressTest {
     }
 
     @Test
+    fun `older half watched episode loses to a later completed episode`() {
+        // fork: S3E5 left half watched, then S3E6 and S3E7 completed. Continue Watching shows
+        // S3E8 as next up, so details must anchor on S3E7 and not resume S3E5.
+        val e5Half = progress(
+            videoId = "s3e5",
+            season = 3,
+            episode = 5,
+            position = 500L,
+            duration = 1000L,
+            lastWatched = 1_000L,
+            progressPercent = 50f
+        )
+        val e7Completed = progress(
+            videoId = "s3e7",
+            season = 3,
+            episode = 7,
+            position = 1000L,
+            duration = 1000L,
+            lastWatched = 3_000L,
+            progressPercent = 100f
+        )
+
+        val anchored = resolveNextToWatchLatestProgress(
+            latestProgress = e7Completed,
+            progressEntries = listOf(e5Half, e7Completed),
+            isResumable = { !it.isCompleted() && it.progressPercentage >= 0.02f }
+        )
+
+        assertEquals(e7Completed, anchored)
+    }
+
+    @Test
     fun `furthest completed stays when there is no resumable progress`() {
         val s4Completed = progress(
             videoId = "s4e1",
