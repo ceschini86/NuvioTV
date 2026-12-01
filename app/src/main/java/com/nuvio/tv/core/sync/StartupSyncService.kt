@@ -93,6 +93,14 @@ class StartupSyncService @Inject constructor(
     private var lastPulledIncludedProfileSettings: Boolean = false
     private var lastPulledAtMs: Long = 0L
     private var activityPullFreshness = SurfacePullFreshness()
+    // fork: addons, collections, home rows and addon manifests also refresh while the app runs.
+    private val liveSurfaceRefresher = LiveSurfaceRefresher(
+        pullAddons = { pullRealtimeAddons(profileManager.activeProfileId.value) },
+        pullCollections = { collectionSyncService.pullFromRemote().getOrThrow() },
+        pullHomeRows = { homeCatalogSettingsSyncService.pullFromRemote().getOrThrow() },
+        addonUrls = { addonRepository.getInstalledAddons().first().map { it.baseUrl } },
+        refreshManifest = { url -> addonRepository.fetchAddon(url) }
+    )
     @Volatile
     private var forceSyncRequested: Boolean = false
     @Volatile
@@ -318,6 +326,7 @@ class StartupSyncService @Inject constructor(
                 val library = async { pullPeriodicLibrary() }
                 watchState.await() && library.await()
             }
+            liveSurfaceRefresher.refreshIfDue(reason) // fork
             if (succeeded) {
                 activityPullFreshness = SurfacePullFreshness(
                     key = key,

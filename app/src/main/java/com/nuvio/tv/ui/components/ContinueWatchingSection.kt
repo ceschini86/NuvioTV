@@ -1124,86 +1124,17 @@ fun ContinueWatchingOptionsDialog(
     onPlayManually: () -> Unit = {},
     onMarkWatched: () -> Unit = {}
 ) {
-    val isPlayEnabled = LocalPlaybackAvailability.current.canStream(item)
-    val title = when (item) {
-        is ContinueWatchingItem.InProgress -> item.progress.name
-        is ContinueWatchingItem.NextUp -> item.info.name
-    }
-
-    val detailsFocusRequester = remember { FocusRequester() }
-
-    LaunchedEffect(Unit) {
-        detailsFocusRequester.requestFocus()
-    }
-
-    NuvioDialog(
+    // fork: menu with the episode, the progress and icons.
+    com.nuvio.tv.ui.components.actionmenu.ContinueWatchingMenu(
+        item = item,
         onDismiss = onDismiss,
-        title = title,
-        subtitle = stringResource(R.string.cw_dialog_subtitle)
-    ) {
-        Button(
-            onClick = onDetails,
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(detailsFocusRequester),
-            colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
-        ) {
-            Text(stringResource(R.string.cw_action_go_to_details))
-        }
-
-        if (showPlayManually && isPlayEnabled) {
-            Button(
-                onClick = onPlayManually,
-                colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.play_manually))
-            }
-        }
-
-        if (item is ContinueWatchingItem.InProgress && isPlayEnabled) {
-            Button(
-                onClick = onStartFromBeginning,
-                colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.cw_action_start_from_beginning))
-            }
-        }
-
-        if (item.canMarkWatched()) {
-            Button(
-                onClick = onMarkWatched,
-                colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.hero_mark_watched))
-            }
-        }
-
-        Button(
-            onClick = onRemove,
-            colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            ),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(stringResource(R.string.cw_action_remove))
-        }
-    }
+        onRemove = onRemove,
+        onDetails = onDetails,
+        onStartFromBeginning = onStartFromBeginning,
+        showPlayManually = showPlayManually,
+        onPlayManually = onPlayManually,
+        onMarkWatched = onMarkWatched
+    )
 }
 
 private fun isSelectKey(keyCode: Int): Boolean {

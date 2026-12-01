@@ -176,6 +176,15 @@ class RyotApi(private val client: RyotGraphqlClient) {
         return ids
     }
 
+    /** Creates a collection with this name. Ryot answers with an error when it exists already. */
+    suspend fun createCollection(auth: RyotStoredAuth, name: String) {
+        client.execute(
+            auth.baseUrl, auth.apiKey,
+            "mutation Create(${'$'}input: CreateOrUpdateCollectionInput!) { createOrUpdateCollection(input: ${'$'}input) { id } }",
+            buildJsonObject { putJsonObject("input") { put("name", name) } }
+        )
+    }
+
     suspend fun changeCollection(auth: RyotStoredAuth, collectionName: String, metadataIds: Collection<String>, add: Boolean) {
         if (metadataIds.isEmpty()) return
         val field = if (add) "deployAddEntitiesToCollectionJob" else "deployRemoveEntitiesFromCollectionJob"

@@ -130,6 +130,7 @@ fun HomeScreen(
     // Track that catalog loading has started at least once (isLoading went true→false).
     var catalogLoadingStarted by rememberSaveable { mutableStateOf(false) }
     var posterOptionsTarget by remember { mutableStateOf<HomePosterOptionsTarget?>(null) }
+    var listPickerPoster by remember { mutableStateOf<String?>(null) } // fork
 
     LaunchedEffect(uiState.homeLayout) {
         if (uiState.homeLayout != HomeLayout.MODERN) {
@@ -477,8 +478,9 @@ fun HomeScreen(
         val item = selectedPoster.item
         val statusKey = homeItemStatusKey(item.id, item.apiType)
         val isSeries = isSeriesLikeType(item.apiType)
-        HomePosterOptionsDialog(
-            title = item.name,
+        // fork: menu with the poster and icons.
+        com.nuvio.tv.ui.components.actionmenu.TitleOptionsMenu(
+            target = item,
             isInLibrary = uiState.posterLibraryMembership[statusKey] == true,
             isLibraryPending = statusKey in uiState.posterLibraryPending,
             showManageLists = uiState.librarySourceMode != LibrarySourceMode.LOCAL,
@@ -491,6 +493,7 @@ fun HomeScreen(
             },
             onToggleLibrary = {
                 if (uiState.librarySourceMode != LibrarySourceMode.LOCAL) {
+                    listPickerPoster = item.poster ?: item.rawPosterUrl // fork
                     viewModel.openPosterListPicker(item, selectedPoster.addonBaseUrl)
                 } else {
                     viewModel.togglePosterLibrary(item, selectedPoster.addonBaseUrl)
@@ -526,7 +529,8 @@ fun HomeScreen(
             error = uiState.posterListPickerError,
             onToggle = { key -> viewModel.togglePosterListPickerMembership(key) },
             onSave = { viewModel.savePosterListPickerMembership() },
-            onDismiss = { viewModel.dismissPosterListPicker() }
+            onDismiss = { viewModel.dismissPosterListPicker() },
+            posterUrl = listPickerPoster // fork
         )
     }
 

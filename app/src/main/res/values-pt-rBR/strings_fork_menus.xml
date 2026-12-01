@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork: textos dos menus de opções (ui/components/actionmenu). -->
+<resources>
+    <string name="fork_menu_section_status">Status</string>
+    <string name="fork_menu_section_lists">Listas</string>
+    <string name="fork_menu_episode_label">T%1$d:E%2$d</string>
+    <string name="fork_menu_next_episode">Próximo: T%1$d:E%2$d</string>
+    <string name="fork_menu_rating">★ %1$.1f</string>
+</resources>

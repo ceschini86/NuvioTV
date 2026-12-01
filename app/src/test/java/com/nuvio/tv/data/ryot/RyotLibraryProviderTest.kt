@@ -32,10 +32,47 @@ class RyotLibraryProviderTest {
     fun `tabs put the watchlist first, then own collections, then the status ones`() {
         val tabs = RyotLibraryProvider.tabsOf(snapshot)
 
-        assertEquals(listOf("Watchlist", "Favoritos", "In Progress", "Completed"), tabs.map { it.title })
+        // On Hold and Dropped are offered before Ryot has them; the app creates them on first use.
+        assertEquals(listOf("Watchlist", "Favoritos", "In Progress", "On Hold", "Dropped", "Completed"), tabs.map { it.title })
         assertEquals(LibraryListTab.Type.WATCHLIST, tabs.first().type)
         assertTrue(tabs.single { it.title == "Favoritos" }.isMembershipDestination)
+        assertTrue(tabs.single { it.title == "On Hold" }.isMembershipDestination)
         assertFalse(tabs.single { it.title == "Completed" }.isMembershipDestination)
+    }
+
+    @Test
+    fun `the watch statuses are one single choice group and own collections are not`() {
+        val tabs = RyotLibraryProvider.tabsOf(snapshot)
+        val grouped = tabs.filter { it.selectionGroup == RyotLibraryProvider.STATUS_SELECTION_GROUP }.map { it.title }
+
+        assertEquals(listOf("Watchlist", "In Progress", "On Hold", "Dropped", "Completed"), grouped)
+        assertEquals(null, tabs.single { it.title == "Favoritos" }.selectionGroup)
+    }
+
+    @Test
+    fun `choosing On Hold turns off the other statuses and keeps own collections`() {
+        val tabs = RyotLibraryProvider.tabsOf(snapshot)
+        val start = mapOf(
+            "ryot:collection:Watchlist" to true,
+            "ryot:collection:Favoritos" to true,
+            "ryot:collection:In Progress" to false,
+            "ryot:collection:On Hold" to false,
+            "ryot:collection:Dropped" to false
+        )
+
+        val next = com.nuvio.tv.core.tracking.toggleTrackingMembershipSelection(tabs, start, "ryot:collection:On Hold", "series")!!
+
+        assertEquals(true, next["ryot:collection:On Hold"])
+        assertEquals(false, next["ryot:collection:Watchlist"])
+        assertEquals(false, next["ryot:collection:In Progress"])
+        assertEquals(true, next["ryot:collection:Favoritos"])
+    }
+
+    @Test
+    fun `Completed cannot be chosen when saving`() {
+        val tabs = RyotLibraryProvider.tabsOf(snapshot)
+
+        assertEquals(null, com.nuvio.tv.core.tracking.toggleTrackingMembershipSelection(tabs, emptyMap(), "ryot:collection:Completed", "series"))
     }
 
     @Test

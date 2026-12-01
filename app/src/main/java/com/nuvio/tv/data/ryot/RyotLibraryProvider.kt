@@ -19,8 +19,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 
 /**
- * Ryot collections as Library tabs. Watchlist and the user's own collections take items from the app;
- * Ryot fills In Progress, Completed, On Hold and Dropped itself, so the app only shows those.
+ * Ryot collections as Library tabs. Watchlist, In Progress, On Hold and Dropped are the watch statuses:
+ * a single choice when saving a title, like the statuses of Simkl. Completed stays a tab only, because
+ * Ryot fills it from the watch history. The user's own collections are a multiple choice.
  *
  * Saving a title Ryot does not have yet goes through the integration webhook, which Ryot processes in
  * the background. Until a sync brings the new row, a pending entry shows the title as saved.
@@ -93,8 +94,11 @@ class RyotLibraryProvider(
         var metadataId = current.metadataIdFor(lot, tmdbId)
         val pendingId = current.pendingIdFor(lot, tmdbId)
         val existing = (metadataId ?: pendingId)?.let { current.user[it]?.collections }.orEmpty()
+        // Only the tabs the app saves to. The single choice of the statuses also turns off Completed,
+        // which Ryot fills from the history and the app must not empty.
+        val destinations = tabsOf(current).filter { it.isMembershipDestination }.mapTo(hashSetOf()) { it.key }
         val changed = changes.desiredMembership.filter { (key, wanted) ->
-            recognizesListKey(key) && (collectionName(key) in existing) != wanted
+            key in destinations && (collectionName(key) in existing) != wanted
         }
         if (changed.isEmpty()) return
         if (metadataId == null && pendingId != null && changed.values.any { !it }) {
@@ -105,7 +109,12 @@ class RyotLibraryProvider(
                 ?: throw IllegalStateException(stillProcessingMessage())
         }
         val realId = metadataId
+        val knownCollections = current.collections.mapTo(hashSetOf()) { it.name }
         auth.withAuthorization { authorization ->
+            // On Hold and Dropped are not default Ryot collections: create them on first use.
+            changed.filterValues { it }.keys.map(::collectionName)
+                .filter { it !in knownCollections && it in STATUS_COLLECTIONS }
+                .forEach { name -> runCatching { api.createCollection(authorization.auth, name) } }
             changed.forEach { (key, wanted) ->
                 val name = collectionName(key)
                 when {
@@ -157,8 +166,12 @@ class RyotLibraryProvider(
         const val WATCHLIST = "Watchlist"
         val WATCHLIST_KEY = key(WATCHLIST)
 
-        /** Collections Ryot keeps by itself from the watch history. */
-        private val STATUS_COLLECTIONS = listOf("In Progress", "Completed", "On Hold", "Dropped")
+        /** Watch statuses, in the order the save menu shows them after Watchlist. */
+        private val STATUS_COLLECTIONS = listOf("In Progress", "On Hold", "Dropped", "Completed")
+        /** Ryot fills Completed from the watch history, so the app does not save titles there. */
+        private const val COMPLETED = "Completed"
+        /** Single choice group of Watchlist, In Progress, On Hold and Dropped. */
+        const val STATUS_SELECTION_GROUP = "ryot:status"
         /** Default collections the app does not show. */
         private val HIDDEN_COLLECTIONS = setOf("Owned", "Reminders", "Custom", "Monitoring")
 
@@ -167,20 +180,25 @@ class RyotLibraryProvider(
 
         internal fun tabsOf(snapshot: RyotSnapshot): List<LibraryListTab> {
             val names = snapshot.collections.map { it.name }.toSet()
-            val watchlist = listOf(tab(WATCHLIST, LibraryListTab.Type.WATCHLIST, destination = true))
+            val watchlist = listOf(tab(WATCHLIST, LibraryListTab.Type.WATCHLIST, destination = true, group = STATUS_SELECTION_GROUP))
             val custom = snapshot.collections
                 .filter { !it.isDefault && it.name !in HIDDEN_COLLECTIONS && it.name !in STATUS_COLLECTIONS }
                 .map { tab(it.name, LibraryListTab.Type.PERSONAL, destination = true) }
-            val status = STATUS_COLLECTIONS.filter { it in names }
-                .map { tab(it, LibraryListTab.Type.STATUS, destination = false) }
+            // The statuses the app saves to are offered even before the collection exists; Completed only
+            // shows up as a tab when Ryot has it.
+            val status = STATUS_COLLECTIONS.filter { it != COMPLETED || it in names }
+                .map { name ->
+                    tab(name, LibraryListTab.Type.STATUS, destination = name != COMPLETED, group = STATUS_SELECTION_GROUP)
+                }
             return watchlist + custom + status
         }
 
-        private fun tab(name: String, type: LibraryListTab.Type, destination: Boolean) = LibraryListTab(
+        private fun tab(name: String, type: LibraryListTab.Type, destination: Boolean, group: String? = null) = LibraryListTab(
             key = key(name),
             title = name,
             type = type,
             trackingProviderId = RyotProgressProjection.PROVIDER_ID,
+            selectionGroup = group,
             isMembershipDestination = destination
         )
 
