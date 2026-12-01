@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.FocusRequester
@@ -573,6 +574,7 @@ internal fun SubtitleSelectionOverlay(
             null -> sessionSelectedAddonSubtitle?.subtitleFormatBadge()?.let { it == "ASS" }
                 ?: (sessionInternalTracks.getOrNull(sessionSelectedInternalIndex)?.subtitleFormatBadge() == "ASS")
         }
+        isAss && (isUsingMpv || useLibass)
     }
     val supportsAssStyleCustomization = isAssTrackActive && isUsingMpv
     val isStyleDisabledByLibass = isAssTrackActive && !(supportsAssStyleCustomization && subtitleStyle.customizeAss)
@@ -859,7 +861,18 @@ internal fun SubtitleSelectionOverlay(
     PlayerOverlayScaffold(
         visible = visible,
         onDismiss = onDismiss,
-        modifier = modifier,
+        // fork: Back is read here, before any column sees it. BackHandler alone lost to the
+        // navigation handler when focus sat in the Style rail, so Back from Col3 did not close the
+        // menu. DOWN is consumed and the menu closes on UP, so the UP does not reach the player
+        // (which would ask to confirm leaving).
+        modifier = modifier.onPreviewKeyEvent { event ->
+            val code = event.nativeKeyEvent.keyCode
+            if (!visible || (code != KeyEvent.KEYCODE_BACK && code != KeyEvent.KEYCODE_ESCAPE)) {
+                return@onPreviewKeyEvent false
+            }
+            if (event.nativeKeyEvent.action == KeyEvent.ACTION_UP) handleOverlayBack()
+            true
+        },
         captureKeys = false,
         // Keep a small bottom inset only; rails must reach near the screen bottom edge.
         contentPadding = PaddingValues(start = 52.dp, end = 52.dp, top = 36.dp, bottom = 24.dp)
