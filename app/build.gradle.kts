@@ -139,8 +139,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1096
-        versionName = "1.5.0"
+        versionCode = 1097
+        versionName = "1.5.1"
 
         // Fork: launcher name. Debug builds set a literal name, because a locale's app_name in
         // main (values-pt-rBR) would win over the debug source set's values/app_name.

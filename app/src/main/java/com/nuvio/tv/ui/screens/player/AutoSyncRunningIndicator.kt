@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.screens.player
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.RepeatMode
@@ -434,13 +435,14 @@ private fun AutoSyncDot(state: AutoSyncDotState, modifier: Modifier = Modifier) 
     )
 }
 
-private const val SubtitlesSyncedChipMs = 3_000L
+private const val SubtitlesSyncedChipMs = 2_000L
+private const val SubtitleSyncFailedChipMs = 3_000L
 private const val SubtitleSyncFailureGraceMs = 1_500L
 
 /**
  * Top-left chip of the player: "Syncing subtitles…" while AutoSync or the audio sync works on the
- * selected add-on subtitle, then "Subtitles synced" or "Subtitle sync failed" for
- * [SubtitlesSyncedChipMs]. It draws the subtitle button's icon and dot.
+ * selected add-on subtitle, then a green "Subtitles synced" for [SubtitlesSyncedChipMs] or
+ * "Subtitle sync failed" for [SubtitleSyncFailedChipMs]. It draws the subtitle button's icon and dot.
  */
 @Composable
 internal fun SubtitleSyncChip(selectedAddonUrl: String?, modifier: Modifier = Modifier) {
@@ -468,7 +470,7 @@ internal fun SubtitleSyncChip(selectedAddonUrl: String?, modifier: Modifier = Mo
                 if (failed) delay(SubtitleSyncFailureGraceMs)
                 sawSyncing = false
                 outcome = if (synced) AutoSyncDotState.SYNCED else AutoSyncDotState.FAILED
-                delay(SubtitlesSyncedChipMs)
+                delay(if (synced) SubtitlesSyncedChipMs else SubtitleSyncFailedChipMs)
                 outcome = null
             }
             !synced && !failed -> outcome = null
@@ -487,9 +489,16 @@ internal fun SubtitleSyncChip(selectedAddonUrl: String?, modifier: Modifier = Mo
         exit = fadeOut(tween(150)),
         modifier = modifier,
     ) {
+        val isSynced = chipState == AutoSyncDotState.SYNCED
+        val chipBackground by animateColorAsState(
+            targetValue = if (isSynced) AutoSyncGreen else Color.Black.copy(alpha = 0.82f),
+            animationSpec = tween(200),
+            label = "subtitleSyncChipBackground",
+        )
+        val chipContent = if (isSynced) AutoSyncChipText else Color.White
         Row(
             modifier = Modifier
-                .background(Color.Black.copy(alpha = 0.82f), RoundedCornerShape(20.dp))
+                .background(chipBackground, RoundedCornerShape(20.dp))
                 .padding(horizontal = 14.dp, vertical = NuvioTheme.spacing.sm),
             horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
             verticalAlignment = Alignment.CenterVertically,
@@ -498,7 +507,7 @@ internal fun SubtitleSyncChip(selectedAddonUrl: String?, modifier: Modifier = Mo
                 Icon(
                     imageVector = Icons.Default.Subtitles,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = chipContent,
                     modifier = Modifier.size(22.dp),
                 )
                 AutoSyncDot(
@@ -516,7 +525,7 @@ internal fun SubtitleSyncChip(selectedAddonUrl: String?, modifier: Modifier = Mo
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                color = Color.White,
+                color = chipContent,
                 maxLines = 1,
             )
         }
