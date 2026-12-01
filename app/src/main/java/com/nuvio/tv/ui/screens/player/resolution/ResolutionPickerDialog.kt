@@ -11,7 +11,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled._4k
+import androidx.compose.material.icons.filled.Hd
+import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.Sd
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.tv.material3.Icon
+import com.nuvio.tv.ui.components.actionmenu.ActionMenuGroup
+import com.nuvio.tv.ui.components.actionmenu.ActionMenuItem
+import com.nuvio.tv.ui.components.actionmenu.ActionMenuTrailing
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -38,8 +51,9 @@ import com.nuvio.tv.ui.screens.player.playerControlsBrightness
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 /**
- * Fork: the player's resolution list. A Dialog is its own window, so it takes the remote's
- * focus and Back without the player's panel bookkeeping.
+ * Fork: the player's resolution list, in the style of the option menus (ui/components/actionmenu).
+ * A Dialog is its own window, so it takes the remote's focus and Back without the player's panel
+ * bookkeeping.
  */
 @Composable
 internal fun ResolutionPickerDialog(
@@ -57,38 +71,70 @@ internal fun ResolutionPickerDialog(
     }
 
     Dialog(onDismissRequest = onDismiss) {
+        val shape = RoundedCornerShape(NuvioTheme.radii.xl)
         Column(
             modifier = Modifier
                 .playerControlsBrightness(brightness)
-                .width(320.dp)
-                .clip(RoundedCornerShape(NuvioTheme.radii.xl))
-                .background(NuvioTheme.colors.BackgroundElevated)
+                .width(400.dp)
+                .clip(shape)
+                .background(NuvioTheme.colors.BackgroundElevated, shape)
+                .border(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border, shape)
                 .padding(NuvioTheme.spacing.xl),
-            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
+            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
         ) {
-            Text(
-                text = stringResource(R.string.player_resolution_title),
-                style = MaterialTheme.typography.headlineSmall,
-                color = NuvioTheme.colors.TextPrimary,
-                modifier = Modifier.padding(bottom = NuvioTheme.spacing.sm)
-            )
+            val current = options.firstOrNull { it.isCurrent }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Filled.HighQuality,
+                    contentDescription = null,
+                    tint = NuvioTheme.colors.TextPrimary,
+                    modifier = Modifier.size(28.dp)
+                )
+                Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
+                Column {
+                    Text(
+                        text = stringResource(R.string.player_resolution_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = NuvioTheme.colors.TextPrimary
+                    )
+                    if (current != null) {
+                        Text(
+                            text = "${stringResource(R.string.player_resolution_current)}: ${current.resolution.displayLabel()}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = NuvioTheme.colors.TextSecondary
+                        )
+                    }
+                }
+            }
 
             val onlyCurrent = options.all { it.isCurrent }
             when {
-                options.isEmpty() && isLoading -> StatusText(stringResource(R.string.player_resolution_loading))
+                options.isEmpty() && isLoading -> LoadingLine(stringResource(R.string.player_resolution_loading))
                 options.isEmpty() || (onlyCurrent && !isLoading) ->
                     StatusText(stringResource(R.string.player_resolution_none))
             }
 
-            options.forEachIndexed { index, option ->
-                ResolutionItem(
-                    option = option,
-                    modifier = Modifier.focusRequester(focusRequesters[index]),
-                    onClick = { if (option.isCurrent) onDismiss() else onResolutionSelected(option.resolution) }
-                )
+            if (options.isNotEmpty()) {
+                ActionMenuGroup {
+                    options.forEachIndexed { index, option ->
+                        ActionMenuItem(
+                            label = option.resolution.displayLabel(),
+                            icon = option.resolution.icon(),
+                            supporting = if (option.isCurrent) {
+                                stringResource(R.string.player_resolution_current)
+                            } else {
+                                pluralStringResource(R.plurals.player_resolution_count, option.count, option.count)
+                            },
+                            trailing = ActionMenuTrailing.Radio(option.isCurrent),
+                            minHeight = 56.dp,
+                            modifier = Modifier.focusRequester(focusRequesters[index]),
+                            onClick = { if (option.isCurrent) onDismiss() else onResolutionSelected(option.resolution) }
+                        )
+                    }
+                }
             }
 
-            if (options.isNotEmpty() && isLoading) StatusText(stringResource(R.string.player_resolution_loading))
+            if (options.isNotEmpty() && isLoading) LoadingLine(stringResource(R.string.player_resolution_loading))
         }
     }
 }
@@ -103,43 +149,23 @@ private fun StatusText(text: String) {
 }
 
 @Composable
-private fun ResolutionItem(
-    option: ResolutionOption,
-    modifier: Modifier,
-    onClick: () -> Unit
-) {
-    Card(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.colors(
-            containerColor = if (option.isCurrent) NuvioTheme.colors.Secondary.copy(alpha = 0.2f) else NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = NuvioTheme.colors.FocusBackground
-        ),
-        shape = CardDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.sm))
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(NuvioTheme.spacing.lg),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = option.resolution.displayLabel(),
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (option.isCurrent) NuvioTheme.colors.Primary else NuvioTheme.colors.TextPrimary
-            )
-            Text(
-                text = if (option.isCurrent) {
-                    stringResource(R.string.player_resolution_current)
-                } else {
-                    pluralStringResource(R.plurals.player_resolution_count, option.count, option.count)
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = NuvioTheme.colors.TextSecondary
-            )
-        }
+private fun LoadingLine(text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp)) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(16.dp),
+            strokeWidth = 2.dp,
+            color = NuvioTheme.colors.TextSecondary
+        )
+        Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
+        StatusText(text)
     }
+}
+
+private fun DebridStreamResolution.icon(): ImageVector = when {
+    this == DebridStreamResolution.P2160 -> Icons.Filled._4k
+    value >= 720 -> Icons.Filled.Hd
+    value > 0 -> Icons.Filled.Sd
+    else -> Icons.Filled.HighQuality
 }
 
 internal fun DebridStreamResolution.displayLabel(): String =
