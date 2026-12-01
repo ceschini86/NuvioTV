@@ -94,6 +94,8 @@ class CustomDefaultTrackNameProvider(resources: Resources) : DefaultTrackNamePro
                 MimeTypes.TEXT_VTT -> "VTT"
                 MimeTypes.APPLICATION_TTML -> "TTML"
                 MimeTypes.APPLICATION_TX3G -> "TX3G"
+                MimeTypes.APPLICATION_DVBSUBS -> "DVB"
+                MimeTypes.APPLICATION_VOBSUB -> "VobSub"
                 else -> null
             }
         }
