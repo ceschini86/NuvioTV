@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -86,6 +87,8 @@ internal fun SubtitleOverlayStyleRail(
     onStyleFocused: (String) -> Unit,
     onEvent: (PlayerEvent) -> Unit,
     isStyleDisabledByLibass: Boolean = false,
+    /** mpv can restyle ASS/SSA tracks: the rail then offers the "Customize ASS" toggle. */
+    supportsAssStyleCustomization: Boolean = false,
     /** Fork: Up on the first item goes back to the Style tab. */
     onMoveUpFromTop: (() -> Unit)? = null
 ) {
@@ -96,12 +99,21 @@ internal fun SubtitleOverlayStyleRail(
             onEvent(event)
         }
     }
-    val styleCardModifier = if (isStyleDisabledByLibass) Modifier.alpha(0.35f) else Modifier
-    val styleRailModifier = if (isStyleDisabledByLibass) Modifier.focusProperties { canFocus = false } else Modifier
+    // Upstream 1.2.0-beta.4: with an ASS track the disabled cards dim and drop out of focus, while
+    // delay, font size and the ASS toggle stay usable.
+    val styleCardModifier = if (isStyleDisabledByLibass) {
+        Modifier
+            .alpha(0.35f)
+            .focusGroup()
+            .focusProperties {
+                canFocus = false
+                onEnter = { cancelFocusChange() }
+            }
+    } else {
+        Modifier
+    }
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(styleRailModifier)
+        modifier = Modifier.fillMaxWidth()
     ) {
         LazyColumn(
             state = listState,
@@ -112,12 +124,11 @@ internal fun SubtitleOverlayStyleRail(
         ) {
             item {
                 Card(
-                    onClick = { dispatchStyleEvent(PlayerEvent.OnShowSubtitleDelayOverlay) },
+                    onClick = { onEvent(PlayerEvent.OnShowSubtitleDelayOverlay) },
                     colors = overlayCardColors(selected = false),
                     shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(styleCardModifier)
                         .focusRequester(requireNotNull(focusRequesters[StyleFocusKey.DelaySet]))
                         .onPreviewKeyEvent { event ->
                             when (event.nativeKeyEvent.keyCode) {
@@ -187,6 +198,40 @@ internal fun SubtitleOverlayStyleRail(
                     )
                 }
             }
+            if (supportsAssStyleCustomization) {
+                item {
+                    OverlaySectionCard(
+                        title = stringResource(R.string.subtitle_style_customize_ass)
+                    ) {
+                        ToggleChip(
+                            label = if (subtitleStyle.customizeAss) stringResource(R.string.subtitle_style_on) else stringResource(R.string.subtitle_style_off),
+                            isEnabled = subtitleStyle.customizeAss,
+                            onMoveLeft = onMoveLeft,
+                            focusRequester = focusRequesters[StyleFocusKey.CustomizeAss],
+                            focusKey = StyleFocusKey.CustomizeAss,
+                            onFocused = onStyleFocused,
+                            onClick = { onEvent(PlayerEvent.OnSetSubtitleCustomizeAss(!subtitleStyle.customizeAss)) }
+                        )
+                    }
+                }
+            }
+            item {
+                OverlaySectionCard(
+                    title = stringResource(R.string.subtitle_style_font_size)
+                ) {
+                    StepperRow(
+                        value = "${subtitleStyle.size}%",
+                        onDecrease = { onEvent(PlayerEvent.OnSetSubtitleSize(subtitleStyle.size - 10)) },
+                        onIncrease = { onEvent(PlayerEvent.OnSetSubtitleSize(subtitleStyle.size + 10)) },
+                        onMoveLeft = onMoveLeft,
+                        decrementFocusRequester = focusRequesters[StyleFocusKey.FontSizeDecrease],
+                        incrementFocusRequester = focusRequesters[StyleFocusKey.FontSizeIncrease],
+                        decrementFocusKey = StyleFocusKey.FontSizeDecrease,
+                        incrementFocusKey = StyleFocusKey.FontSizeIncrease,
+                        onFocusChanged = onStyleFocused
+                    )
+                }
+            }
             item {
                 SubtitleFontStyleCard(
                     subtitleStyle = subtitleStyle,
@@ -196,24 +241,6 @@ internal fun SubtitleOverlayStyleRail(
                     onEvent = dispatchStyleEvent,
                     modifier = styleCardModifier
                 )
-            }
-            item {
-                OverlaySectionCard(
-                    title = stringResource(R.string.subtitle_style_font_size),
-                    modifier = styleCardModifier
-                ) {
-                    StepperRow(
-                        value = "${subtitleStyle.size}%",
-                        onDecrease = { dispatchStyleEvent(PlayerEvent.OnSetSubtitleSize(subtitleStyle.size - 10)) },
-                        onIncrease = { dispatchStyleEvent(PlayerEvent.OnSetSubtitleSize(subtitleStyle.size + 10)) },
-                        onMoveLeft = onMoveLeft,
-                        decrementFocusRequester = focusRequesters[StyleFocusKey.FontSizeDecrease],
-                        incrementFocusRequester = focusRequesters[StyleFocusKey.FontSizeIncrease],
-                        decrementFocusKey = StyleFocusKey.FontSizeDecrease,
-                        incrementFocusKey = StyleFocusKey.FontSizeIncrease,
-                        onFocusChanged = onStyleFocused
-                    )
-                }
             }
             item {
                 OverlaySectionCard(
@@ -759,6 +786,7 @@ private fun overlaySwatchColorLabel(color: Color): String {
 
 
 internal object StyleFocusKey {
+    const val CustomizeAss = "customize_ass"
     const val FontSizeDecrease = "font_size_decrease"
     const val FontSizeIncrease = "font_size_increase"
     const val Bold = "bold"
@@ -792,19 +820,37 @@ internal object StyleFocusKey {
 internal fun String.isHdrBrightnessFocusKey(): Boolean =
     this == StyleFocusKey.HdrBrightnessDecrease || this == StyleFocusKey.HdrBrightnessIncrease
 
-/** The HDR brightness item sits right after opacity, shifting every later item down by one. */
-internal fun styleListIndexForFocusKey(focusKey: String, hasHdrBrightnessItem: Boolean): Int {
-    if (focusKey.isHdrBrightnessFocusKey()) return 7
+internal fun String.isAssAlwaysEnabledFocusKey(supportsAssStyleCustomization: Boolean): Boolean =
+    this == StyleFocusKey.DelaySet ||
+        this == StyleFocusKey.FontSizeDecrease ||
+        this == StyleFocusKey.FontSizeIncrease ||
+        (supportsAssStyleCustomization && this == StyleFocusKey.CustomizeAss)
+
+/**
+ * The optional ASS toggle sits after the top box, and HDR brightness right after opacity; each
+ * shifts every later item down by one.
+ */
+internal fun styleListIndexForFocusKey(
+    focusKey: String,
+    hasHdrBrightnessItem: Boolean,
+    hasCustomizeAssItem: Boolean = false
+): Int {
+    if (focusKey == StyleFocusKey.DelaySet) return 0
+    if (focusKey == StyleFocusKey.TopBox) return 1
+    if (focusKey == StyleFocusKey.CustomizeAss) return if (hasCustomizeAssItem) 2 else 1
+    val customizeOffset = if (hasCustomizeAssItem) 1 else 0
+    if (focusKey.isHdrBrightnessFocusKey()) return 7 + customizeOffset
     val index = styleListIndexForFocusKey(focusKey)
-    return if (hasHdrBrightnessItem && index >= 7) index + 1 else index
+    val hdrOffset = if (hasHdrBrightnessItem && index >= 7) 1 else 0
+    return index + customizeOffset + hdrOffset
 }
 
 internal fun styleListIndexForFocusKey(focusKey: String): Int {
     return when {
         focusKey == StyleFocusKey.DelaySet -> 0
         focusKey == StyleFocusKey.TopBox -> 1
-        focusKey == StyleFocusKey.FontDecrease || focusKey == StyleFocusKey.FontIncrease -> 2
-        focusKey == StyleFocusKey.FontSizeDecrease || focusKey == StyleFocusKey.FontSizeIncrease -> 3
+        focusKey == StyleFocusKey.FontSizeDecrease || focusKey == StyleFocusKey.FontSizeIncrease -> 2
+        focusKey == StyleFocusKey.FontDecrease || focusKey == StyleFocusKey.FontIncrease -> 3
         focusKey == StyleFocusKey.Bold -> 4
         focusKey.startsWith("${StyleFocusKey.TextColorPrefix}:") -> 5
         focusKey == StyleFocusKey.OpacityDecrease || focusKey == StyleFocusKey.OpacityIncrease -> 6
@@ -826,6 +872,7 @@ internal fun styleListIndexForFocusKey(focusKey: String): Int {
 internal fun rememberStyleFocusRequesters(): Map<String, FocusRequester> {
     return remember {
         listOf(
+            StyleFocusKey.CustomizeAss,
             StyleFocusKey.FontSizeDecrease,
             StyleFocusKey.FontSizeIncrease,
             StyleFocusKey.Bold,

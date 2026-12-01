@@ -42,6 +42,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -555,7 +556,7 @@ internal fun SubtitleSelectionOverlay(
         isAiOption = infoDisplayOption?.kind == SubtitleOptionKind.AI
     )
     var pendingPostActionFocus by remember(visible) { mutableStateOf<String?>(null) }
-    val isStyleDisabledByLibass = remember(
+    val isAssTrackActive = remember(
         useLibass,
         isUsingMpv,
         subtitleOptions,
@@ -565,26 +566,16 @@ internal fun SubtitleSelectionOverlay(
         sessionSelectedAddonSubtitle
     ) {
         if (!useLibass && !isUsingMpv) return@remember false
-        val selected = subtitleOptions.firstOrNull { it.id == selectedOptionId }
-        when (selected?.kind) {
-            SubtitleOptionKind.INTERNAL -> {
-                val track = selected.internalTrackIndex?.let { sessionInternalTracks.getOrNull(it) }
-                val codec = track?.codec?.lowercase(java.util.Locale.US).orEmpty()
-                codec.contains("ass") || codec.contains("ssa") || track?.name?.contains("ASS", ignoreCase = true) == true
-            }
-            SubtitleOptionKind.ADDON -> {
-                val url = selected.addonSubtitle?.url?.lowercase(java.util.Locale.US).orEmpty()
-                url.contains(".ass") || url.contains(".ssa")
-            }
+        val selectedOption = subtitleOptions.firstOrNull { it.id == selectedOptionId }
+        val isAss = when (selectedOption?.kind) {
+            SubtitleOptionKind.INTERNAL, SubtitleOptionKind.ADDON -> selectedOption.formatBadge == "ASS"
             SubtitleOptionKind.AI -> false
-            null -> {
-                val track = sessionInternalTracks.getOrNull(sessionSelectedInternalIndex)
-                val codec = track?.codec?.lowercase(java.util.Locale.US).orEmpty()
-                val url = sessionSelectedAddonSubtitle?.url?.lowercase(java.util.Locale.US).orEmpty()
-                codec.contains("ass") || codec.contains("ssa") || url.contains(".ass") || url.contains(".ssa")
-            }
+            null -> sessionSelectedAddonSubtitle?.subtitleFormatBadge()?.let { it == "ASS" }
+                ?: (sessionInternalTracks.getOrNull(sessionSelectedInternalIndex)?.subtitleFormatBadge() == "ASS")
         }
     }
+    val supportsAssStyleCustomization = isAssTrackActive && isUsingMpv
+    val isStyleDisabledByLibass = isAssTrackActive && !(supportsAssStyleCustomization && subtitleStyle.customizeAss)
 
     fun requestLanguageFocus(targetKey: String?) {
         val resolvedKey = targetKey
@@ -745,9 +736,12 @@ internal fun SubtitleSelectionOverlay(
     }
 
     fun requestStyleFocus(targetKey: String?, reason: String) {
-        if (isStyleDisabledByLibass) return
         val requestedKey = targetKey ?: StyleFocusKey.DelaySet
         val resolvedKey = when {
+            requestedKey == StyleFocusKey.CustomizeAss && !supportsAssStyleCustomization ->
+                StyleFocusKey.FontSizeDecrease
+            isStyleDisabledByLibass && !requestedKey.isAssAlwaysEnabledFocusKey(supportsAssStyleCustomization) ->
+                if (supportsAssStyleCustomization) StyleFocusKey.CustomizeAss else StyleFocusKey.FontSizeDecrease
             requestedKey.startsWith("${StyleFocusKey.OutlineColorPrefix}:") && !subtitleStyle.outlineEnabled ->
                 StyleFocusKey.OutlineToggle
             requestedKey.isHdrBrightnessFocusKey() && !isEditingHdrStyle -> StyleFocusKey.OpacityDecrease
@@ -775,7 +769,8 @@ internal fun SubtitleSelectionOverlay(
     fun moveFocusToStyleRail() {
         if (!anchorCol3ToFocusedOption()) return
         col3Tab = SubtitleCol3Tab.STYLE
-        if (isStyleDisabledByLibass) {
+        // Font size (and the ASS toggle on mpv) stay editable on an ASS track, so the rail opens.
+        if (isStyleDisabledByLibass && !isAssTrackActive) {
             activeRail = OverlayFocusRail.TABS
             requestTabFocus(SubtitleCol3Tab.STYLE, reason = "option_to_style_disabled")
         } else {
@@ -1051,16 +1046,18 @@ internal fun SubtitleSelectionOverlay(
             pendingTabFocus = null
         }
 
-        LaunchedEffect(visible, styleContentVisible, styleFocusToken, isStyleDisabledByLibass) {
-            if (!visible || !styleContentVisible || styleFocusToken <= 0 || isStyleDisabledByLibass) {
-                return@LaunchedEffect
-            }
+        LaunchedEffect(visible, styleContentVisible, styleFocusToken) {
+            if (!visible || !styleContentVisible || styleFocusToken <= 0) return@LaunchedEffect
             val targetKey = pendingStyleFocusKey ?: return@LaunchedEffect
             val requester = styleRequesters[targetKey] ?: run {
                 pendingStyleFocusKey = null
                 return@LaunchedEffect
             }
-            val targetIndex = styleListIndexForFocusKey(targetKey, hasHdrBrightnessItem = isEditingHdrStyle)
+            val targetIndex = styleListIndexForFocusKey(
+                focusKey = targetKey,
+                hasHdrBrightnessItem = isEditingHdrStyle,
+                hasCustomizeAssItem = supportsAssStyleCustomization
+            )
             repeat(8) { attempt ->
                 styleListState.scrollItemIntoView(targetIndex)
                 runCatching { requester.requestFocusAfterFrames(frames = if (attempt == 0) 2 else 1) }
@@ -1329,6 +1326,7 @@ internal fun SubtitleSelectionOverlay(
                                 },
                                 onEvent = onEvent,
                                 isStyleDisabledByLibass = isStyleDisabledByLibass,
+                                supportsAssStyleCustomization = supportsAssStyleCustomization,
                                 onMoveUpFromTop = {
                                     activeRail = OverlayFocusRail.TABS
                                     requestTabFocus(SubtitleCol3Tab.STYLE, reason = "style_up_to_tab")
@@ -2309,16 +2307,29 @@ private fun SubtitleOptionCard(
                         )
                     }
                 }
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = titleColor
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = titleColor,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    item.formatBadge?.let { badge ->
+                        SubtitleFormatBadge(label = badge, selected = item.isSelected)
+                    }
+                }
                 if (!item.meta.isNullOrBlank()) {
                     Text(
                         text = item.meta,
                         style = MaterialTheme.typography.bodySmall,
-                        color = metaColor
+                        color = metaColor,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -2432,6 +2443,34 @@ private fun SourceChip(
             style = MaterialTheme.typography.labelSmall,
             fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
             color = textColor
+        )
+    }
+}
+
+@Composable
+private fun SubtitleFormatBadge(label: String, selected: Boolean) {
+    Box(
+        modifier = Modifier
+            .background(
+                if (selected) {
+                    NuvioTheme.colors.OnSecondary.copy(alpha = 0.14f)
+                } else {
+                    Color.White.copy(alpha = 0.08f)
+                },
+                RoundedCornerShape(999.dp)
+            )
+            .padding(horizontal = NuvioTheme.spacing.sm, vertical = 3.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (selected) {
+                NuvioTheme.colors.OnSecondary.copy(alpha = 0.9f)
+            } else {
+                Color.White.copy(alpha = 0.78f)
+            },
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
@@ -2645,6 +2684,7 @@ private data class SubtitleOptionRailItem(
     val meta: String?,
     val isSelected: Boolean,
     val matchScore: Int = 0,
+    val formatBadge: String? = null,
     val internalTrackIndex: Int? = null,
     val addonSubtitle: Subtitle? = null,
     val languageCode: String? = null,
@@ -2822,6 +2862,7 @@ private fun buildSubtitleOptionRailItems(
             meta = null, // fork: the file name shows only in the info rail (fileName below)
             isSelected = optionId == selectedOptionId,
             matchScore = scoreByOptionId[optionId] ?: 0,
+            formatBadge = subtitle.subtitleFormatBadge(),
             addonSubtitle = subtitle,
             languageCode = subtitle.lang,
             formatLabel = subtitleFormatLabelFromUrl(subtitle.url),
@@ -2857,12 +2898,11 @@ private fun buildSubtitleOptionRailItems(
             SubtitleOptionRailItem(
                 id = optionId,
                 kind = SubtitleOptionKind.INTERNAL,
-                title = track.name,
+                title = internalSubtitleTitle(track, selectedLanguageKey, unknownLabel),
                 sourceLabel = builtInLabel,
-                meta = listOfNotNull(
-                    track.codec ?: formatLabel.takeIf { isBitmap },
-                    if (track.isForced) forcedLabel else null
-                ).joinToString(" • ").ifBlank { null },
+                // The format shows as a badge now; meta keeps only the forced flag.
+                meta = if (track.isForced) forcedLabel else null,
+                formatBadge = track.subtitleFormatBadge(),
                 isSelected = optionId == selectedOptionId,
                 internalTrackIndex = track.index,
                 languageCode = track.language,
@@ -2952,6 +2992,26 @@ private fun selectedSubtitleOptionId(
 
     return null
 }
+
+private fun internalSubtitleTitle(track: TrackInfo, languageKey: String, unknownLabel: String): String {
+    track.name.takeUnless { it.isBlank() || it.equals(track.language, ignoreCase = true) }?.let { return it }
+    return languageKey
+        .takeUnless { track.language.isNullOrBlank() || it == SubtitleUnknownLanguageKey || it == "und" }
+        ?.let { Subtitle.languageCodeToName(it) }
+        ?: unknownLabel
+}
+
+private fun TrackInfo.subtitleFormatBadge(): String? =
+    when (codec?.trim()?.lowercase(java.util.Locale.US)) {
+        "ass", "ssa" -> "ASS"
+        "pgs", "hdmv_pgs_subtitle", "pgssub" -> "PGS"
+        "vobsub", "dvd_subtitle", "dvdsub" -> "VobSub"
+        "dvb", "dvb_subtitle", "dvbsub" -> "DVB"
+        else -> null
+    }
+
+private fun Subtitle.subtitleFormatBadge(): String? =
+    if (PlayerSubtitleUtils.mimeTypeFromUrl(url) == androidx.media3.common.MimeTypes.TEXT_SSA) "ASS" else null
 
 internal fun addonSubtitleOptionId(subtitle: Subtitle): String {
     return "addon:${subtitle.addonName}:${subtitle.id}:${subtitle.url}"
