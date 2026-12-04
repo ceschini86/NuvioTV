@@ -71,6 +71,7 @@ class PlaybackSettingsViewModel @Inject constructor(
 
     val playerSettings: Flow<PlayerSettings> = playerSettingsDataStore.playerSettings
     val transparentLetterbox: Flow<Boolean> = deviceLocalPlayerPreferences.transparentLetterbox
+    val zeroDoviLevel5: Flow<Boolean> = deviceLocalPlayerPreferences.zeroDoviLevel5
     val releaseDecoderOnBackground: Flow<Boolean> = deviceLocalPlayerPreferences.releaseDecoderOnBackground
     val subtitleAiApiKey: Flow<String> = deviceLocalPlayerPreferences.subtitleAiApiKey
     val subtitleAiCredentials: Flow<SubtitleAiCredentials> =
@@ -290,6 +291,10 @@ class PlaybackSettingsViewModel @Inject constructor(
 
     suspend fun setStripHdr10PlusSei(enabled: Boolean) {
         playerSettingsDataStore.setStripHdr10PlusSei(enabled)
+    }
+
+    suspend fun setZeroDoviLevel5(enabled: Boolean) {
+        deviceLocalPlayerPreferences.setZeroDoviLevel5(enabled)
     }
 
     suspend fun setExoChaptersEnabled(enabled: Boolean) {
