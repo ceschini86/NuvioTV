@@ -165,6 +165,9 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
     catalogsLoadInProgress = true
     // A full load leaves every catalog fresh, so the next return to Home has nothing to do.
     lastHomeCatalogRefreshAtMs = android.os.SystemClock.elapsedRealtime()
+    // Fork: the rows below follow this manifest order; see HomeRowOrderRefresh.kt.
+    appliedHomeRowOrderSignature = homeRowOrderSignature(addons)
+    homeRowOrderAppliedAtMs = lastHomeCatalogRefreshAtMs
     catalogLoadGeneration += 1
     val generation = catalogLoadGeneration
     cancelInFlightCatalogLoads()

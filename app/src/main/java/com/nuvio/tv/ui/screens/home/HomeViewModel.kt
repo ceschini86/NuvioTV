@@ -1009,6 +1009,10 @@ class HomeViewModel @Inject constructor(
      */
     internal var lastHomeCatalogRefreshAtMs: Long = 0L
 
+    /** Fork: the row order Home last built, from [homeRowOrderSignature], and when. */
+    internal var appliedHomeRowOrderSignature: String? = null
+    internal var homeRowOrderAppliedAtMs: Long = 0L
+
     /**
      * Row the user currently has focus on, reported by the Home content as it changes. Kept out
      * of [focusState] on purpose: that one is passed down to the Home composables, and emitting
@@ -1055,6 +1059,19 @@ class HomeViewModel @Inject constructor(
     fun refreshHomeCatalogsIfStale() {
         if (addonsCache.isEmpty()) return
         val now = android.os.SystemClock.elapsedRealtime()
+        // Fork: a manifest refresh that only changed the row order does not reload Home, so
+        // apply it here, on the way back to Home, at most every 12 hours.
+        if (isHomeRowOrderRefreshDue(
+                appliedSignature = appliedHomeRowOrderSignature,
+                currentSignature = homeRowOrderSignature(addonsCache),
+                appliedAtMs = homeRowOrderAppliedAtMs,
+                nowMs = now
+            )
+        ) {
+            val addons = addonsCache
+            viewModelScope.launch { loadAllCatalogs(addons, forceReload = true) }
+            return
+        }
         if (now - lastHomeCatalogRefreshAtMs < HOME_CATALOG_REFRESH_TTL_MS) return
         lastHomeCatalogRefreshAtMs = now
         refreshVisibleCatalogsPipeline()
