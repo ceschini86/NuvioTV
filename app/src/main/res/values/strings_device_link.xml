@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork: switch between QR and email sign-in on a self-hosted server (AuthQrSignInScreen.kt). -->
+<resources>
+    <string name="auth_switch_to_email">Use email and password</string>
+    <string name="auth_switch_to_qr">Use QR code</string>
+</resources>

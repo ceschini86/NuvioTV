@@ -4,6 +4,7 @@ import android.content.Context
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.domain.model.ServerCapabilities
 import com.nuvio.tv.domain.model.ServerConfiguration
+import com.nuvio.tv.domain.model.forkDefaultServerConfiguration
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -15,6 +16,20 @@ class ServerConfigurationStore @Inject constructor(
     fun loadActive(): ServerConfiguration {
         if (!BuildConfig.FEATURE_CUSTOM_SERVER_CONNECTIONS_ENABLED) return officialConfiguration()
         val preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+        // fork: a fresh install starts on the build's default server. An update from an older build keeps the
+        // official server it already signed in to. Both choices are stored, so later updates never switch servers.
+        if (!preferences.contains(KEY_CUSTOM_ENABLED)) {
+            val defaultServer = forkDefaultServerConfiguration(
+                url = BuildConfig.DEFAULT_SERVER_URL,
+                publishableKey = BuildConfig.DEFAULT_SERVER_PUBLISHABLE_KEY
+            ) ?: return officialConfiguration()
+            if (isFreshInstall()) {
+                saveCustom(defaultServer)
+                return defaultServer
+            }
+            preferences.edit().putBoolean(KEY_CUSTOM_ENABLED, false).commit()
+            return officialConfiguration()
+        }
         if (!preferences.getBoolean(KEY_CUSTOM_ENABLED, false)) return officialConfiguration()
         val backendUrl = preferences.getString(KEY_BACKEND_URL, null)?.trim().orEmpty()
         val publishableKey = preferences.getString(KEY_PUBLISHABLE_KEY, null)?.trim().orEmpty()
@@ -53,11 +68,20 @@ class ServerConfigurationStore @Inject constructor(
             .commit()
     }
 
+    // fork: store the choice, so the build's default server does not come back on the next start.
     fun useOfficial(): Boolean =
         context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
             .edit()
             .clear()
+            .putBoolean(KEY_CUSTOM_ENABLED, false)
             .commit()
+
+    // fork: the package was never updated, so this is the first build on this device.
+    private fun isFreshInstall(): Boolean = runCatching {
+        @Suppress("DEPRECATION")
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        info.firstInstallTime == info.lastUpdateTime
+    }.getOrDefault(false)
 
     private fun officialConfiguration() = ServerConfiguration(
         backendUrl = BuildConfig.SUPABASE_URL.trimEnd('/'),

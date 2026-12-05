@@ -26,6 +26,26 @@ data class ServerConfiguration(
         get() = isPublicServerHost(backendUrl)
 }
 
+// fork: the server a build connects to before the user picks one (FORK_DEFAULT_SERVER_URL in local.properties).
+// The capabilities match what the self-host discovery document announces, so the QR login works on first launch.
+internal fun forkDefaultServerConfiguration(url: String, publishableKey: String): ServerConfiguration? {
+    val backendUrl = url.trim().trimEnd('/')
+    val key = publishableKey.trim()
+    if (backendUrl.isBlank() || key.isBlank()) return null
+    val parsed = backendUrl.toHttpUrlOrNull() ?: return null
+    if (parsed.scheme != "https" || parsed.query != null || parsed.fragment != null) return null
+    return ServerConfiguration(
+        backendUrl = backendUrl,
+        publishableKey = key,
+        capabilities = ServerCapabilities(emailPasswordAuth = true, tvLogin = true, watchParty = false),
+        isCustom = true,
+        discoveryUrl = "$backendUrl/.well-known/nuvio",
+        tvLoginWebBaseUrl = "$backendUrl/tv-login",
+        deviceLoginWebBaseUrl = "$backendUrl/link",
+        avatarPublicBaseUrl = "$backendUrl/storage/v1/object/public/avatars"
+    )
+}
+
 internal fun isPublicServerHost(url: String): Boolean {
     val host = url.toHttpUrlOrNull()?.host?.lowercase() ?: return true
     if (host == "localhost" || host.endsWith(".local") || host == "::1") return false

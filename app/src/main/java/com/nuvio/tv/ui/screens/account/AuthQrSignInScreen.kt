@@ -96,7 +96,10 @@ fun AuthQrSignInScreen(
     val fullAccount = uiState.authState as? AuthState.FullAccount
     val isSignedIn = fullAccount != null
     val isOnboardingMode = onContinue != null
-    val useEmailLogin = viewModel.usesEmailPasswordLogin
+    // fork: on a server with both methods, the QR code comes first and email and password are one button away.
+    val canSwitchLoginMethod = viewModel.canSwitchToEmailPasswordLogin
+    var emailLoginRequested by rememberSaveable { mutableStateOf(false) }
+    val useEmailLogin = viewModel.usesEmailPasswordLogin || (canSwitchLoginMethod && emailLoginRequested)
     val useQrLogin = !useEmailLogin
     val isApproved = remember(uiState.qrLoginStatus) {
         uiState.qrLoginStatus?.contains("approved", ignoreCase = true) == true
@@ -135,7 +138,7 @@ fun AuthQrSignInScreen(
         }
     }
 
-    LaunchedEffect(uiState.authState, isSignedIn, uiState.qrLoginCode, uiState.isLoading, uiState.error, exitRequested) {
+    LaunchedEffect(uiState.authState, isSignedIn, uiState.qrLoginCode, uiState.isLoading, uiState.error, exitRequested, useQrLogin) {
         if (
             useQrLogin &&
             !exitRequested &&
@@ -222,6 +225,14 @@ fun AuthQrSignInScreen(
                     } else {
                         leaveAuthScreen()
                     }
+                },
+                onSwitchLoginMethod = if (canSwitchLoginMethod && !isSignedIn) {
+                    {
+                        viewModel.resetSignInAttempt()
+                        emailLoginRequested = !emailLoginRequested
+                    }
+                } else {
+                    null
                 },
                 initialFocusRequester = loginFocusRequester
             )
@@ -324,6 +335,7 @@ private fun AuthQrLoginPane(
     onSignIn: (String, String) -> Unit,
     onRefreshOrSignOut: () -> Unit,
     onBackOrContinue: () -> Unit,
+    onSwitchLoginMethod: (() -> Unit)?,
     initialFocusRequester: FocusRequester
 ) {
     val focusEmail = useEmailLogin && !isSignedIn
@@ -429,6 +441,29 @@ private fun AuthQrLoginPane(
                         if (isSignedIn) stringResource(R.string.auth_qr_continue) else stringResource(R.string.auth_qr_continue_without_account)
                     } else {
                         stringResource(R.string.auth_qr_back)
+                    }
+                )
+            }
+        }
+        if (onSwitchLoginMethod != null) {
+            Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
+            Button(
+                onClick = onSwitchLoginMethod,
+                enabled = !uiState.isLoading,
+                colors = ButtonDefaults.colors(
+                    containerColor = Color.Transparent,
+                    focusedContainerColor = Color.White,
+                    contentColor = AuthTextSecondary,
+                    focusedContentColor = Color.Black,
+                    disabledContainerColor = Color.Transparent
+                ),
+                shape = ButtonDefaults.shape(RoundedCornerShape(16.dp))
+            ) {
+                Text(
+                    if (useEmailLogin) {
+                        stringResource(R.string.auth_switch_to_qr)
+                    } else {
+                        stringResource(R.string.auth_switch_to_email)
                     }
                 )
             }
