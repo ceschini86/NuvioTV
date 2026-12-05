@@ -160,6 +160,9 @@ android {
         buildConfigField("String", "TMDB_API_KEY", "\"${localProperties.getProperty("TMDB_API_KEY", "")}\"")
         buildConfigField("String", "TV_LOGIN_WEB_BASE_URL", "\"${localProperties.getProperty("TV_LOGIN_WEB_BASE_URL", "https://nuvio.tv/tv-login")}\"")
         buildConfigField("String", "DEVICE_LOGIN_WEB_BASE_URL", "\"${localProperties.getProperty("DEVICE_LOGIN_WEB_BASE_URL", "https://nuvio.tv/link")}\"")
+        // Fork: self-hosted server used until the user picks one (ServerConfigurationStore).
+        buildConfigField("String", "DEFAULT_SERVER_URL", buildConfigString(localProperties.getProperty("FORK_DEFAULT_SERVER_URL", "")))
+        buildConfigField("String", "DEFAULT_SERVER_PUBLISHABLE_KEY", buildConfigString(localProperties.getProperty("FORK_DEFAULT_SERVER_KEY", "")))
         buildConfigField("boolean", "DOVI_NATIVE_ENABLED", enableDoviNative.toString())
         buildConfigField("boolean", "DOVI_EXTRACTOR_HOOK_READY", doviExtractorHookReady.toString())
         if (enableDoviNative) {

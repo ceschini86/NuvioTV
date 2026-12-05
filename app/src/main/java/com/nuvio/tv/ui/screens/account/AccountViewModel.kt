@@ -90,8 +90,16 @@ class AccountViewModel @Inject constructor(
     private var qrLoginPollAttempt: Int = 0
     private var qrLoginExchangeInFlight: Boolean = false
 
+    // fork: a server with both methods opens on the QR code; email and password stay one button away.
     val usesEmailPasswordLogin: Boolean
-        get() = serverConfiguration.isCustom && serverConfiguration.capabilities.emailPasswordAuth
+        get() = serverConfiguration.isCustom &&
+            serverConfiguration.capabilities.emailPasswordAuth &&
+            !serverConfiguration.capabilities.tvLogin
+
+    val canSwitchToEmailPasswordLogin: Boolean
+        get() = serverConfiguration.isCustom &&
+            serverConfiguration.capabilities.emailPasswordAuth &&
+            serverConfiguration.capabilities.tvLogin
 
     init {
         observeAuthState()
@@ -421,6 +429,12 @@ class AccountViewModel @Inject constructor(
                 qrLoginExpiresAtMillis = null
             )
         }
+    }
+
+    // fork: switching between QR and email drops the QR session and the last error, so the other method starts clean.
+    fun resetSignInAttempt() {
+        clearQrLoginSession()
+        _uiState.update { it.copy(error = null) }
     }
 
     private suspend fun updateEffectiveOwnerId(state: AuthState) {

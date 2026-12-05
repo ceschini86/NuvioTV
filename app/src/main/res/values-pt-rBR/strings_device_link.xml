@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork: troca entre QR Code e e-mail no servidor próprio (AuthQrSignInScreen.kt). -->
+<resources>
+    <string name="auth_switch_to_email">Usar e‑mail e senha</string>
+    <string name="auth_switch_to_qr">Usar QR Code</string>
+</resources>
