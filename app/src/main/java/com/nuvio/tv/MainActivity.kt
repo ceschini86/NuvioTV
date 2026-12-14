@@ -223,6 +223,9 @@ import javax.inject.Inject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -266,6 +269,7 @@ private data class MainUiPrefs(
     val modernSidebarEnabled: Boolean = false,
     val modernSidebarBlurPref: Boolean = false,
     val discoverLocation: DiscoverLocation? = null,
+    val hideCalendar: Boolean = false,
     val smoothBringIntoViewEnabled: Boolean = true,
     val fastHorizontalNavigationEnabled: Boolean = false,
     val composeHighlighterEnabled: Boolean = false,
@@ -289,6 +293,9 @@ open class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var memberAccessRepository: MemberAccessRepository
+
+    @Inject
+    lateinit var libraryRepository: com.nuvio.tv.domain.repository.LibraryRepository
 
     @Inject
     lateinit var addonRepository: AddonRepository
@@ -565,14 +572,19 @@ open class MainActivity : ComponentActivity() {
                     layoutPreferenceDataStore.sidebarCollapsedByDefault,
                     layoutPreferenceDataStore.modernSidebarEnabled,
                     layoutPreferenceDataStore.modernSidebarBlurEnabled,
-                    layoutPreferenceDataStore.discoverLocation,
-                ) { hasChosenLayout, sidebarCollapsed, modernSidebarEnabled, modernSidebarBlurPref, discoverLocation ->
+                    combine(
+                        layoutPreferenceDataStore.discoverLocation,
+                        layoutPreferenceDataStore.hideCalendar,
+                        ::Pair
+                    ),
+                ) { hasChosenLayout, sidebarCollapsed, modernSidebarEnabled, modernSidebarBlurPref, (discoverLocation, hideCalendar) ->
                     MainUiPrefs(
                         hasChosenLayout = hasChosenLayout,
                         sidebarCollapsed = sidebarCollapsed,
                         modernSidebarEnabled = modernSidebarEnabled,
                         modernSidebarBlurPref = modernSidebarBlurPref,
                         discoverLocation = discoverLocation,
+                        hideCalendar = hideCalendar,
                     )
                 }
                 val extraFeaturesFlow = combine(
@@ -608,6 +620,7 @@ open class MainActivity : ComponentActivity() {
                         modernSidebarEnabled = layoutPrefs.modernSidebarEnabled,
                         modernSidebarBlurPref = layoutPrefs.modernSidebarBlurPref,
                         discoverLocation = layoutPrefs.discoverLocation,
+                        hideCalendar = layoutPrefs.hideCalendar,
                         addonSetupSkipped = extraPrefs.addonSetupSkipped,
                         smoothBringIntoViewEnabled = extraPrefs.smoothBringIntoViewEnabled,
                         fastHorizontalNavigationEnabled = extraPrefs.fastHorizontalNavigationEnabled,
@@ -628,6 +641,7 @@ open class MainActivity : ComponentActivity() {
                 }.collectAsState(initial = null)
             }
             val discoverLocation = mainUiPrefs.discoverLocation
+            val hideCalendar = mainUiPrefs.hideCalendar
 
             NuvioTheme(
                 appTheme = mainUiPrefs.theme,
@@ -727,7 +741,17 @@ open class MainActivity : ComponentActivity() {
                         brandWordmarkRes = resolvedTheme.brandWordmarkResource
                     )
                 }
+                @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+                val libraryMembershipLookup = remember {
+                    val noLibraryMembership = com.nuvio.tv.core.tracking.LibraryMembershipLookup { _, _ -> false }
+                    layoutPreferenceDataStore.showLibraryBadge
+                        .distinctUntilChanged()
+                        .flatMapLatest { showLibraryBadge ->
+                            if (showLibraryBadge) libraryRepository.membershipLookup else flowOf(noLibraryMembership)
+                        }
+                }.collectAsState(initial = com.nuvio.tv.core.tracking.LibraryMembershipLookup { _, _ -> false })
                 CompositionLocalProvider(
+                    com.nuvio.tv.ui.components.LocalLibraryMembershipLookup provides libraryMembershipLookup,
                     LocalDensity provides clampedFontScaleDensity,
                     LocalBringIntoViewSpec provides bringIntoViewSpec,
                     LocalFastHorizontalNavigationEnabled provides mainUiPrefs.fastHorizontalNavigationEnabled,
@@ -1118,14 +1142,25 @@ open class MainActivity : ComponentActivity() {
                         addonRepository.hasChannelCatalogs()
                     }.collectAsState(initial = false)
 
-                    val rootRoutes = remember(discoverLocation) {
+                    LaunchedEffect(hideCalendar, currentRoute) {
+                        if (hideCalendar && currentRoute == Screen.Calendar.route) {
+                            navController.navigate(Screen.Home.route) {
+                                popUpTo(navController.graph.startDestinationId) { saveState = false }
+                                launchSingleTop = true
+                            }
+                        }
+                    }
+
+                    val rootRoutes = remember(discoverLocation, hideCalendar) {
                         buildSet {
                             add(Screen.Home.route)
                             // fork: always a root, so the sidebar stays when the channel addon goes away
                             add(Screen.Channels.route)
                             add(Screen.Search.route)
                             add(Screen.Library.route)
-                            add(Screen.Calendar.route)
+                            if (!hideCalendar) {
+                                add(Screen.Calendar.route)
+                            }
                             add(Screen.Settings.route)
                             if (discoverLocation == DiscoverLocation.IN_SIDEBAR) {
                                 add(Screen.Discover.route)
@@ -1148,6 +1183,7 @@ open class MainActivity : ComponentActivity() {
                         strNavCalendar,
                         strNavSettings,
                         discoverLocation,
+                        hideCalendar,
                         strNavChannels,
                         hasChannelCatalogs
                     ) {
@@ -1191,13 +1227,15 @@ open class MainActivity : ComponentActivity() {
                                     iconRes = R.raw.sidebar_library
                                 )
                             )
-                            add(
-                                DrawerItem(
-                                    route = Screen.Calendar.route,
-                                    label = strNavCalendar,
-                                    icon = Icons.Default.CalendarMonth
+                            if (!hideCalendar) {
+                                add(
+                                    DrawerItem(
+                                        route = Screen.Calendar.route,
+                                        label = strNavCalendar,
+                                        icon = Icons.Default.CalendarMonth
+                                    )
                                 )
-                            )
+                            }
                             add(
                                 DrawerItem(
                                     route = Screen.Settings.route,
