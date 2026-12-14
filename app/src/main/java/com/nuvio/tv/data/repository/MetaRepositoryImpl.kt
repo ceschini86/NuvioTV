@@ -418,13 +418,17 @@ class MetaRepositoryImpl @Inject constructor(
                     // Normalize source addon URL for comparison so we can detect
                     // when the candidate is the same addon that served the catalog.
                     val normalizedSourceUrl = sourceAddonBaseUrl?.let(::normalizedAddonKey)
+                    val isSeries = inferredType.equals("series", ignoreCase = true)
+                    var metaWithoutEpisodes: CachedMeta? = null
+                    val addonsWithoutEpisodes = mutableSetOf<String>()
 
                     for ((addon, candidateType) in prioritizedCandidates) {
+                        if (normalizedAddonKey(addon.baseUrl) in addonsWithoutEpisodes) continue
                         // If this candidate is the same addon that provided the catalog
                         // data for this item, the item already carries its meta —
                         // return immediately without making a request and without
                         // trying further addons.
-                        if (normalizedSourceUrl != null) {
+                        if (normalizedSourceUrl != null && metaWithoutEpisodes == null) {
                             if (normalizedAddonKey(addon.baseUrl) == normalizedSourceUrl) {
                                 Log.d(TAG, "Source addon matched, catalog meta is sufficient addon=${addon.name} type=$candidateType id=$id")
                                 return@async MetaLookupResult.SourceSufficient
@@ -437,11 +441,24 @@ class MetaRepositoryImpl @Inject constructor(
                         attempted++
                         when (val fetched = fetchAddonMeta(addon.baseUrl, url)) {
                             is MetaFetch.Found -> {
-                                val cached = CachedMeta(fetched.meta, System.currentTimeMillis() + fetched.ttlMs)
-                                addonMetaCache[cacheKey] = cached
+                                val meta = fetched.meta
+                                val cached = CachedMeta(meta, System.currentTimeMillis() + fetched.ttlMs)
                                 metaCache[addonMetaCacheKey(addon.baseUrl, candidateType, id)] = cached
+                                if (isSeries && !meta.hasNumberedEpisodes()) {
+                                    Log.d(TAG, "Meta has no episodes, trying next addon addonId=${addon.id} type=$candidateType id=$id")
+                                    if (metaWithoutEpisodes == null) metaWithoutEpisodes = cached
+                                    addonsWithoutEpisodes += normalizedAddonKey(addon.baseUrl)
+                                    continue
+                                }
+                                val resolved = metaWithoutEpisodes?.let { preferred ->
+                                    CachedMeta(
+                                        preferred.meta.withEpisodesFrom(meta),
+                                        minOf(preferred.expiresAtMs, cached.expiresAtMs)
+                                    )
+                                } ?: cached
+                                addonMetaCache[cacheKey] = resolved
                                 Log.d(TAG, "Meta fetch success addonId=${addon.id} type=$candidateType id=$id ttl=${fetched.ttlMs}ms")
-                                return@async MetaLookupResult.Found(fetched.meta)
+                                return@async MetaLookupResult.Found(resolved.meta)
                             }
                             MetaFetch.Missing -> {
                                 Log.d(TAG, "Meta missing addonId=${addon.id} type=$candidateType id=$id")
@@ -457,6 +474,10 @@ class MetaRepositoryImpl @Inject constructor(
                                 /* try next */
                             }
                         }
+                    }
+                    metaWithoutEpisodes?.let { cached ->
+                        addonMetaCache[cacheKey] = cached
+                        return@async MetaLookupResult.Found(cached.meta)
                     }
                     // Comparing against the candidate list makes "every candidate was attempted"
                     // explicit rather than implied by the loop never breaking early.
@@ -888,3 +909,17 @@ class MetaRepositoryImpl @Inject constructor(
         return addonMetaCache[cacheKey]?.takeIf { !it.isExpired() }?.meta
     }
 }
+
+internal fun Meta.hasNumberedEpisodes(): Boolean = videos.any { it.season != null || it.episode != null }
+
+internal fun Meta.withEpisodesFrom(source: Meta): Meta = copy(
+    name = name.ifBlank { source.name },
+    poster = poster?.takeIf { it.isNotBlank() } ?: source.poster,
+    background = background?.takeIf { it.isNotBlank() } ?: source.background,
+    logo = logo?.takeIf { it.isNotBlank() } ?: source.logo,
+    description = description?.takeIf { it.isNotBlank() } ?: source.description,
+    imdbId = imdbId?.takeIf { it.isNotBlank() } ?: source.imdbId,
+    videos = source.videos,
+    seasonPosters = source.seasonPosters + seasonPosters,
+    hasVideos = source.hasVideos
+)
