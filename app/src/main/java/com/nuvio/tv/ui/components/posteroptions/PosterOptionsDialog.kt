@@ -1,18 +1,9 @@
 package com.nuvio.tv.ui.components.posteroptions
 
+import com.nuvio.tv.core.tracking.providerId
 import com.nuvio.tv.ui.theme.NuvioTheme
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Divider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -22,31 +13,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.Icon
-import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.core.tracking.TrackingMembershipRemovalImpact
 import com.nuvio.tv.core.tracking.TrackingMembershipRemovalConfirmation
-import com.nuvio.tv.core.tracking.LOCAL_LIBRARY_LIST_KEY
 import com.nuvio.tv.core.tracking.supportsMembershipFor
-import com.nuvio.tv.domain.model.LibraryListTab
 import com.nuvio.tv.domain.model.isSeriesLikeType
-import com.nuvio.tv.domain.model.localizedMembershipTitle
-import com.nuvio.tv.domain.model.LibrarySourceMode
 import com.nuvio.tv.ui.components.NuvioDialog
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -55,12 +32,12 @@ fun PosterOptionsDialog(
     title: String,
     isInLibrary: Boolean,
     isLibraryPending: Boolean,
-    showManageLists: Boolean,
     isWatched: Boolean,
     isWatchedPending: Boolean,
     onDismiss: () -> Unit,
     onDetails: () -> Unit,
     onToggleLibrary: () -> Unit,
+    onManageLists: () -> Unit,
     onToggleWatched: () -> Unit
 ) {
     val primaryFocusRequester = remember { FocusRequester() }
@@ -97,16 +74,23 @@ fun PosterOptionsDialog(
             )
         ) {
             Text(
-                if (showManageLists) {
-                    stringResource(R.string.library_manage_lists)
+                if (isInLibrary) {
+                    stringResource(R.string.hero_remove_from_library)
                 } else {
-                    if (isInLibrary) {
-                        stringResource(R.string.hero_remove_from_library)
-                    } else {
-                        stringResource(R.string.hero_add_to_library)
-                    }
+                    stringResource(R.string.hero_add_to_library)
                 }
             )
+        }
+
+        Button(
+            onClick = onManageLists,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.colors(
+                containerColor = NuvioTheme.colors.BackgroundCard,
+                contentColor = NuvioTheme.colors.TextPrimary
+            )
+        ) {
+            Text(stringResource(R.string.library_manage_lists))
         }
 
         Button(
@@ -129,33 +113,6 @@ fun PosterOptionsDialog(
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-fun PosterListPickerDialog(
-    title: String,
-    tabs: List<LibraryListTab>,
-    membership: Map<String, Boolean>,
-    isPending: Boolean,
-    error: String?,
-    onToggle: (String) -> Unit,
-    onSave: () -> Unit,
-    onDismiss: () -> Unit,
-    posterUrl: String? = null // fork
-) {
-    // fork: the list picker uses the fork menu (statuses as a single choice, lists as check boxes).
-    com.nuvio.tv.ui.components.actionmenu.TitleListPickerMenu(
-        title = title,
-        posterUrl = posterUrl,
-        tabs = tabs,
-        membership = membership,
-        isPending = isPending,
-        error = error,
-        onToggle = onToggle,
-        onSave = onSave,
-        onDismiss = onDismiss
-    )
-}
-
 @Composable
 fun PosterOptionsHost(
     state: PosterOptionsState,
@@ -173,7 +130,6 @@ fun PosterOptionsHost(
             target = target,
             isInLibrary = state.isInLibrary,
             isLibraryPending = state.isLibraryPending,
-            showManageLists = state.librarySourceMode != LibrarySourceMode.LOCAL,
             isWatched = state.isWatched,
             isWatchedPending = state.isWatchedPending,
             onDismiss = { controller.dismiss() },
@@ -182,13 +138,10 @@ fun PosterOptionsHost(
                 controller.dismiss()
             },
             onToggleLibrary = {
-                if (state.librarySourceMode != LibrarySourceMode.LOCAL) {
-                    controller.openListPicker()
-                } else {
-                    controller.toggleLibrary()
-                    controller.dismiss()
-                }
+                controller.toggleLibrary()
+                controller.dismiss()
             },
+            onManageLists = { controller.openListPicker() },
             onToggleWatched = {
                 if (isSeries) {
                     controller.toggleSeriesWatched()
@@ -201,18 +154,14 @@ fun PosterOptionsHost(
     }
 
     if (state.listPickerActive) {
-        val localTab = LibraryListTab(
-            key = LOCAL_LIBRARY_LIST_KEY,
-            title = stringResource(R.string.trakt_library_source_nuvio),
-            type = LibraryListTab.Type.WATCHLIST
-        )
         val contentType = state.listPickerContentType.orEmpty()
         val destinationTabs = state.libraryListTabs.filter { tab ->
             tab.supportsMembershipFor(contentType)
         }
-        PosterListPickerDialog(
+        // fork: the list picker uses the fork menu (statuses as a single choice, lists as check boxes).
+        com.nuvio.tv.ui.components.actionmenu.TitleListPickerMenu(
             title = state.listPickerTitle.orEmpty(),
-            tabs = listOf(localTab) + destinationTabs,
+            tabs = destinationTabs,
             membership = state.listPickerMembership,
             isPending = state.listPickerPending,
             error = state.listPickerError,
@@ -228,7 +177,7 @@ fun PosterOptionsHost(
         TrackingRemovalConfirmationDialog(
             itemTitle = state.listPickerTitle.orEmpty(),
             confirmations = confirmations,
-            isPending = state.listPickerPending,
+            isPending = state.listPickerPending || state.isLibraryPending,
             onConfirm = controller::confirmDestructiveRemoval,
             onDismiss = controller::cancelDestructiveRemoval
         )

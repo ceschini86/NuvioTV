@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork: pt-BR for upstream strings that came without it (1.2.0-beta.7). Drop a line when upstream ships its own. -->
+<resources>
+    <string name="library_added_to_status">Adicionado a %1$s</string>
+    <string name="settings_content_discovery_addons_list_subtitle">Instalar, remover e ordenar seus addons</string>
+    <string name="settings_content_discovery_section_sources">Fontes</string>
+    <string name="settings_content_discovery_section_home">Início</string>
+    <string name="autosync_status_partial">Sincronizada em parte</string>
+    <string name="autosync_status_disabled">Desligada</string>
+    <string name="subtitle_sync_panel_title">Sincronia da legenda</string>
+    <string name="subtitle_sync_force_audio">Sincronizar pelo áudio</string>
+    <string name="subtitle_sync_force_audio_desc">Ignora as legendas embutidas e acerta esta legenda pelos diálogos</string>
+    <string name="subtitle_sync_use_embedded">Sincronizar pelas legendas embutidas</string>
+    <string name="subtitle_sync_use_embedded_desc">Volta ao tempo acertado com as legendas do vídeo</string>
+    <string name="subtitle_sync_disable">Desligar a sincronia automática</string>
+    <string name="subtitle_sync_disable_desc">Mostra esta legenda com o tempo original</string>
+    <string name="subtitle_sync_enable">Ligar a sincronia automática</string>
+    <string name="subtitle_sync_enable_desc">Sincroniza esta legenda de novo</string>
+    <string name="subtitle_sync_stat_source">Referência</string>
+    <string name="subtitle_sync_source_embedded">Legendas embutidas</string>
+    <string name="subtitle_sync_source_audio">Áudio</string>
+    <string name="subtitle_sync_stat_offset">Deslocamento atual</string>
+    <string name="subtitle_sync_stat_offset_kept">Deslocamento medido (não aplicado)</string>
+    <string name="subtitle_sync_stat_speed">Correção de velocidade</string>
+    <string name="subtitle_sync_stat_segments">Trechos com deslocamentos diferentes</string>
+    <string name="subtitle_sync_stat_coverage">Falas casadas</string>
+    <string name="subtitle_sync_stat_user_delay">Seu atraso</string>
+    <string name="player_subtitles_turned_on">Legendas ligadas</string>
+    <string name="player_subtitles_turned_off">Legendas desligadas</string>
+</resources>

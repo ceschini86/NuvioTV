@@ -128,8 +128,10 @@ internal fun audioSyncTakeoverState(
     if (subtitleUrl == null || takeoverUrl != subtitleUrl || status == null || status.url != subtitleUrl) return null
     return when (status.state) {
         AutoSyncState.IN_PROGRESS -> AudioSyncTakeoverState.RUNNING
-        AutoSyncState.SYNCED, AutoSyncState.NOT_NEEDED -> AudioSyncTakeoverState.SYNCED
+        // PARTIAL (upstream 1.2.0-beta.7): part of the subtitle was synced, which the viewer sees as synced.
+        AutoSyncState.SYNCED, AutoSyncState.PARTIAL, AutoSyncState.NOT_NEEDED -> AudioSyncTakeoverState.SYNCED
         AutoSyncState.NO_FIT, AutoSyncState.NO_REFERENCE, AutoSyncState.FAILED -> AudioSyncTakeoverState.FAILED
+        AutoSyncState.DISABLED -> null
     }
 }
 
@@ -564,5 +566,6 @@ private fun autoSyncStateLabel(state: AutoSyncDotState): Int = when (state) {
 private fun AutoSyncSyncedSubtitle.Status?.syncedUrl(): String? =
     this?.takeIf {
         it.state == AutoSyncState.SYNCED ||
+            it.state == AutoSyncState.PARTIAL ||
             it.state == AutoSyncState.NOT_NEEDED
     }?.url

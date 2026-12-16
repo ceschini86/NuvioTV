@@ -67,12 +67,12 @@ fun TitleOptionsMenu(
     target: MetaPreview,
     isInLibrary: Boolean,
     isLibraryPending: Boolean,
-    showManageLists: Boolean,
     isWatched: Boolean,
     isWatchedPending: Boolean,
     onDismiss: () -> Unit,
     onDetails: () -> Unit,
     onToggleLibrary: () -> Unit,
+    onManageLists: (() -> Unit)? = null,
     onToggleWatched: () -> Unit
 ) {
     val firstFocus = remember { FocusRequester() }
@@ -92,25 +92,21 @@ fun TitleOptionsMenu(
                 onClick = onDetails,
                 modifier = Modifier.focusRequester(firstFocus)
             )
+            // Like upstream since 1.2.0-beta.7: the library toggle and the lists are two items.
             ActionMenuItem(
-                label = when {
-                    showManageLists -> stringResource(R.string.library_manage_lists)
-                    isInLibrary -> stringResource(R.string.hero_remove_from_library)
-                    else -> stringResource(R.string.hero_add_to_library)
-                },
-                icon = when {
-                    showManageLists -> Icons.AutoMirrored.Filled.PlaylistAdd
-                    isInLibrary -> Icons.Filled.BookmarkRemove
-                    else -> Icons.Filled.BookmarkAdd
-                },
+                label = stringResource(if (isInLibrary) R.string.hero_remove_from_library else R.string.hero_add_to_library),
+                icon = if (isInLibrary) Icons.Filled.BookmarkRemove else Icons.Filled.BookmarkAdd,
                 onClick = onToggleLibrary,
                 enabled = !isLibraryPending,
-                trailing = when {
-                    isLibraryPending -> ActionMenuTrailing.Pending
-                    showManageLists -> ActionMenuTrailing.None
-                    else -> ActionMenuTrailing.None
-                }
+                trailing = if (isLibraryPending) ActionMenuTrailing.Pending else ActionMenuTrailing.None
             )
+            if (onManageLists != null) {
+                ActionMenuItem(
+                    label = stringResource(R.string.library_manage_lists),
+                    icon = Icons.AutoMirrored.Filled.PlaylistAdd,
+                    onClick = onManageLists
+                )
+            }
             ActionMenuItem(
                 label = stringResource(if (isWatched) R.string.hero_mark_unwatched else R.string.hero_mark_watched),
                 icon = if (isWatched) Icons.Filled.RemoveDone else Icons.Outlined.CheckCircle,
