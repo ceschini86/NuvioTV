@@ -33,7 +33,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
+import com.nuvio.tv.ui.util.dpadRepeatThrottle
+import com.nuvio.tv.ui.screens.player.autosync.AutoSyncPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -119,10 +122,13 @@ internal fun SubtitleSelectionOverlay(
     onAddonSubtitleSelected: (Subtitle) -> Unit,
     onDisableSubtitles: () -> Unit,
     onToggleAiTranslation: () -> Unit = {},
+    isSyncPanelOpen: Boolean = false,
+    onOpenSyncPanel: () -> Unit = {},
     onEvent: (PlayerEvent) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val autoSyncEnabled by AutoSyncPreferences.enabled.collectAsState()
     val noneLabel = stringResource(R.string.subtitle_none)
     val unknownLabel = stringResource(R.string.subtitle_language_unknown)
     val builtInLabel = stringResource(R.string.subtitle_built_in)
@@ -423,6 +429,18 @@ internal fun SubtitleSelectionOverlay(
     }
     val languageItemRequesters = rememberFocusRequesterMap(languageItems.map { it.key })
     val optionItemRequesters = rememberFocusRequesterMap(subtitleOptions.map { it.id })
+    // Upstream 1.2.0-beta.7: when the sync panel closes, focus goes back to the subtitle it opened from.
+    var syncPanelWasOpen by remember(visible) { mutableStateOf(false) }
+    LaunchedEffect(isSyncPanelOpen) {
+        if (isSyncPanelOpen) {
+            syncPanelWasOpen = true
+        } else if (syncPanelWasOpen) {
+            syncPanelWasOpen = false
+            withFrameNanos { }
+            val targetId = activeOptionFocusId ?: selectedOptionId
+            runCatching { targetId?.let { optionItemRequesters[it]?.requestFocus() } }
+        }
+    }
     val infoTranslateRequester = remember { FocusRequester() }
     // Col3 tabs (Info | Style). Style content is upstream's style rail (SubtitleOverlayStyleRail.kt).
     var col3Tab by rememberSaveable { mutableStateOf(SubtitleCol3Tab.INFO) }
@@ -1170,6 +1188,15 @@ internal fun SubtitleSelectionOverlay(
                 if (optionRailVisible) {
                     RailFadeIn(visible = true) {
                         SubtitleOptionsRail(
+                            // Upstream 1.2.0-beta.7: a long press on the selected addon subtitle opens
+                            // the sync panel, when AutoSync is on.
+                            onOptionLongPressed = { option ->
+                                activeOptionFocusId = option.id
+                                activeRail = OverlayFocusRail.OPTION
+                                if (option.id == selectedOptionId && option.addonSubtitle != null && autoSyncEnabled) {
+                                    onOpenSyncPanel()
+                                }
+                            },
                             selectedLanguageKey = browsedLanguageKey,
                             options = subtitleOptions,
                             hasAvailableLanguages = languageItems.size > 1,
@@ -1507,7 +1534,9 @@ private fun SubtitleLanguageRail(
             state = listState,
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs),
             contentPadding = PaddingValues(top = NuvioTheme.spacing.sm, bottom = NuvioTheme.spacing.sm),
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .dpadRepeatThrottle()
         ) {
             items(items = items, key = { item -> item.key }) { item ->
                 val isBrowsed = item.key == browsedLanguageKey
@@ -1546,7 +1575,8 @@ private fun SubtitleOptionsRail(
     onBack: () -> Unit,
     onInternalTrackSelected: (String, Int) -> Unit,
     onAddonSubtitleSelected: (String, Subtitle) -> Unit,
-    onAiOptionSelected: (String) -> Unit
+    onAiOptionSelected: (String) -> Unit,
+    onOptionLongPressed: (SubtitleOptionRailItem) -> Unit = {}
 ) {
     LaunchedEffect(focusToken) {
         if (focusToken <= 0) return@LaunchedEffect
@@ -1608,7 +1638,11 @@ private fun SubtitleOptionsRail(
                     state = listState,
                     verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs),
                     contentPadding = PaddingValues(top = NuvioTheme.spacing.sm, bottom = NuvioTheme.spacing.sm),
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        // A held key repeats faster than a slow box moves focus here over playback, which
+                        // starves frames: the list freezes, then jumps on release.
+                        .dpadRepeatThrottle()
                 ) {
                     items(items = options, key = { option -> option.id }) { option ->
                         SubtitleOptionCard(
@@ -1618,6 +1652,7 @@ private fun SubtitleOptionsRail(
                             onMoveRight = onMoveRight,
                             onBack = onBack,
                             onFocused = { onOptionFocused(option.id) },
+                            onLongClick = { onOptionLongPressed(option) },
                             onClick = {
                                 when (option.kind) {
                                     SubtitleOptionKind.INTERNAL -> {
@@ -2217,6 +2252,7 @@ private fun SubtitleOptionCard(
     onMoveRight: () -> Unit,
     onBack: () -> Unit,
     onFocused: () -> Unit,
+    onLongClick: () -> Unit = {},
     onClick: () -> Unit
 ) {
     var isFocused by remember { mutableStateOf(false) }
@@ -2236,6 +2272,7 @@ private fun SubtitleOptionCard(
 
     Card(
         onClick = { if (item.isSelectable) onClick() },
+        onLongClick = onLongClick,
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (item.isSelectable) 1f else 0.45f)
