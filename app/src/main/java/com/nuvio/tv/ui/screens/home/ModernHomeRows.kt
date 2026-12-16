@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.fillMaxSize
@@ -555,12 +556,45 @@ internal fun ModernRowSection(
         val textModifier = remember(rowTitleBottom) {
             Modifier.padding(start = 52.dp, bottom = rowTitleBottom)
         }
-        Text(
-            text = rowTitle,
-            style = rowTitleStyle.copy(textDirection = rowTitle.contentTextDirection()),
-            color = textColor,
-            modifier = textModifier
-        )
+        val isRankedRow = isRankedCatalog(row.catalogId)
+        if (isRankedRow) {
+            val rankedCount = row.items.list.size.coerceAtMost(RANKED_ROW_MAX_RANK)
+            val counterText by remember(rowKey, rankedCount) {
+                derivedStateOf {
+                    if (isActiveRow() && rankedCount > 0) {
+                        "${(rowFocusedIndex.value + 1).coerceAtMost(rankedCount)} / $rankedCount"
+                    } else {
+                        null
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Text(
+                    text = rowTitle,
+                    style = rowTitleStyle.copy(textDirection = rowTitle.contentTextDirection()),
+                    color = textColor,
+                    modifier = textModifier.weight(1f)
+                )
+                counterText?.let { counter ->
+                    Text(
+                        text = counter,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = NuvioTheme.colors.TextSecondary,
+                        modifier = Modifier.padding(end = 52.dp, bottom = rowTitleBottom)
+                    )
+                }
+            }
+        } else {
+            Text(
+                text = rowTitle,
+                style = rowTitleStyle.copy(textDirection = rowTitle.contentTextDirection()),
+                color = textColor,
+                modifier = textModifier
+            )
+        }
 
         val rowListState = rowListStates.getOrPut(row.key) {
             // Resolved when the row is built, so a refresh that already moved the card is seen.
@@ -826,8 +860,11 @@ internal fun ModernRowSection(
 
         val layoutDirection = LocalLayoutDirection.current
         val isRtl = layoutDirection == LayoutDirection.Rtl
-        val horizontalBringIntoViewSpec = remember(density, defaultBringIntoViewSpec, rowStartPadding, isRtl) {
-            val parentStartOffsetPx = with(density) { rowStartPadding.roundToPx() }
+        val rankCardHeight = if (useLandscapePosters) landscapeCatalogCardHeight else portraitCatalogCardHeight
+        // In a ranked row the focused card stops right of its number, so the number stays on screen.
+        val rankLeadPx = if (isRankedRow) with(density) { rankVisibleWidth(rankCardHeight).roundToPx() } else 0
+        val horizontalBringIntoViewSpec = remember(density, defaultBringIntoViewSpec, rowStartPadding, isRtl, rankLeadPx) {
+            val parentStartOffsetPx = with(density) { rowStartPadding.roundToPx() } + rankLeadPx
             @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
             object : BringIntoViewSpec {
                 override val scrollAnimationSpec: AnimationSpec<Float> =
@@ -898,7 +935,7 @@ internal fun ModernRowSection(
                     val itemInfo = layoutInfo.visibleItemsInfo.firstOrNull { it.index == expandedIndex }
                         ?: return@collect
                     val viewportEnd = layoutInfo.viewportEndOffset
-                    val itemEndExpanded = itemInfo.offset + expandedCardWidthPx
+                    val itemEndExpanded = itemInfo.offset + rankLeadPx + expandedCardWidthPx
                     if (itemEndExpanded > viewportEnd) {
                         // Scroll just enough to reveal the trailing edge plus a small margin.
                         // Flag prevents isBackdropExpandedLambda from collapsing during this scroll.
@@ -1026,6 +1063,14 @@ internal fun ModernRowSection(
                                 }
                             }
                             val placeholderFocusBlock = isPlaceholder && index > 0
+                            val rank = if (isRankedRow && index < RANKED_ROW_MAX_RANK) index + 1 else null
+                            Row(
+                                verticalAlignment = Alignment.Bottom,
+                                horizontalArrangement = Arrangement.spacedBy(-rankCardOverlap(rankCardHeight))
+                            ) {
+                            if (rank != null) {
+                                RankNumber(rank = rank, cardHeight = rankCardHeight)
+                            }
                             Box(modifier = if (placeholderFocusBlock) {
                                 Modifier.focusProperties { canFocus = false }
                             } else Modifier) {
@@ -1068,6 +1113,7 @@ internal fun ModernRowSection(
                                 enrichedPreviews = enrichedPreviews
                             )
                             } // Box
+                            } // Row
                         }
                     }
                 }
