@@ -69,6 +69,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.SubtitlesOff // fork
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ClosedCaption
@@ -3266,11 +3267,14 @@ private fun PlayerControlsOverlay(
                     }
 
                     if (hasSubtitleControl) {
+                        val subtitleButton = viewModel.controller.subtitleButtonState(uiState) // fork: SubtitleLanguageBadge.kt
+                        val subtitlesDescription = stringResource(R.string.cd_subtitles)
                         AutoSyncStatusBadge(uiState.selectedAddonSubtitle?.url, embeddedSelected = uiState.selectedSubtitleTrackIndex >= 0) { // fork: AutoSync dot
                             ControlButton(
-                                icon = Icons.Default.Subtitles, // fork: the icon of Settings > Playback > Subtitles
+                                icon = if (subtitleButton.isOn) Icons.Default.Subtitles else Icons.Default.SubtitlesOff, // fork
                                 iconSize = 24.dp,
-                                contentDescription = stringResource(R.string.cd_subtitles),
+                                badge = subtitleButton.label?.let { label -> { SubtitleLanguageBadge(label, subtitlesDescription) } }, // fork
+                                contentDescription = subtitlesDescription,
                                 onClick = onShowSubtitleDialog,
                                 onLongClick = onToggleSubtitles,
                                 upFocusRequester = progressUpTarget,
@@ -3591,7 +3595,8 @@ private fun ControlButton(
     onFocused: (() -> Unit)? = null,
     contentColor: Color = Color.White,
     iconSize: Dp = 28.dp, // fork: size of a vector icon
-    label: String? = null // fork: text in place of the icon (resolution button)
+    label: String? = null, // fork: text in place of the icon (resolution button)
+    badge: (@Composable () -> Unit)? = null // fork: content in place of the icon (subtitle button)
 ) {
     IconButton(
         onClick = onClick,
@@ -3643,7 +3648,9 @@ private fun ControlButton(
         scale = IconButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f), // fork: solid focus disc, no bubble
         shape = IconButtonDefaults.shape(shape = CircleShape)
     ) {
-        if (label != null) { // fork
+        if (badge != null) { // fork
+            badge()
+        } else if (label != null) { // fork
             ControlButtonLabel(label)
         } else if (iconPainter != null) {
             Icon(
