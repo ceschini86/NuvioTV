@@ -81,7 +81,6 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.HighQuality // fork
 import com.nuvio.tv.ui.screens.player.resolution.ResolutionPickerDialog // fork
-import com.nuvio.tv.ui.screens.player.resolution.ControlButtonLabel // fork
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -3651,7 +3650,7 @@ private fun ControlButton(
         if (badge != null) { // fork
             badge()
         } else if (label != null) { // fork
-            ControlButtonLabel(label)
+            PlayerControlTextBadge(label)
         } else if (iconPainter != null) {
             Icon(
                 painter = iconPainter,
